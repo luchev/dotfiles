@@ -112,7 +112,7 @@ starship init nu | save -f ~/.cache/starship/init.nu
 # Make repository status check for large repositories faster
 $env.DISABLE_UNTRACKED_FILES_DIRTY = true
 # History timestamp
-$env.HIST_STAMPS = yyyy-mm-dd
+$env.HIST_STAMPS = "yyyy-mm-dd"
 # Disable --auto-update for homebrew
 $env.HOMEBREW_NO_AUTO_UPDATE = 1
 
