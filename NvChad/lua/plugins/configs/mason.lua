@@ -5,10 +5,7 @@ local options = {
     "stylua",
     "gofumpt",
     "golines",
-    "goimports-reviser",
-    "flake8",
-    "black",
-
+    "goimports-reviser"
   },
 
   PATH = "skip",
