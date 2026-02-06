@@ -302,6 +302,10 @@ return {
       local has_agentcli = vim.fn.executable "agentcli" == 1
       return {
         terminal_cmd = has_agentcli and "agentcli agent run claude" or nil,
+        terminal = {
+          split_side = "right",
+          split_width_percentage = 0.5,
+        },
       }
     end,
     keys = {
