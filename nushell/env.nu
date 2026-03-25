@@ -183,3 +183,11 @@ $env.ZELLIJ_CONFIG_DIR = $env.HOME + '/.config/zellij'
 
 # Intelli-shell keybind configuration
 $env.INTELLI_SEARCH_HOTKEY = "control char_k"
+
+# Set JIRA_API_TOKEN if ssh and jira are available
+if (not (which ssh | is-empty)) and (not (which jira | is-empty)) {
+    let result = (sso-helper --print | complete)
+    if $result.exit_code == 0 {
+        $env.JIRA_API_TOKEN = ($result.stdout | str trim)
+    }
+}
