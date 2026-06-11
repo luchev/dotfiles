@@ -45,6 +45,10 @@ alias ls='ls --color=auto'
 alias -- -='cd -'
 alias ..='cd ..'
 
+# Wrap agentcli so Ghostty's cursor shader animates the real cursor (tfil strips
+# Claude Code/Ink's fake cursor). No-op when tfil isn't installed.
+command -v tfil >/dev/null && alias agentcli='tfil --strip-ink-fake-cursor agentcli'
+
 # Tmux aliases
 alias ta='tmux a -t'
 alias tn='tmux new -s'
