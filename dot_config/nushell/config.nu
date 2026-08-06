@@ -1118,14 +1118,6 @@ $env.ZELLIJ_CONFIG_DIR = $env.HOME + '/.config/zellij'
 # Intelli-shell keybind configuration
 $env.INTELLI_SEARCH_HOTKEY = "control char_k"
 
-# Set JIRA_API_TOKEN if ssh and jira are available
-if (not (which ssh | is-empty)) and (not (which jira | is-empty)) {
-    let result = (sso-helper --print | complete)
-    if $result.exit_code == 0 {
-        $env.JIRA_API_TOKEN = ($result.stdout | str trim)
-    }
-}
-
 # Aliases
 alias v = nvim
 alias g = git
@@ -1148,17 +1140,6 @@ alias tn = tmux new -s
 
 # Remote codenomad server
 alias openremote = npx @neuralnomads/codenomad --password codenomad --host 0.0.0.0 --https false --http true --http-port 3000 --workspace-root ~/
-
-# Wrap agentcli so Ghostty's cursor shader animates the real cursor: tfil strips
-# Claude Code/Ink's fake cursor and unhides the native one. Falls back to plain
-# agentcli when tfil isn't installed.
-def --wrapped agentcli [...args] {
-  if (which tfil | is-not-empty) {
-    tfil --strip-ink-fake-cursor agentcli ...$args
-  } else {
-    ^agentcli ...$args
-  }
-}
 
 # ── Local / work overrides (kept outside this repo) ───────────────────────────
 const local_config = (
