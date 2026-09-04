@@ -22,6 +22,14 @@ Ask (`AskUserQuestion`, batch): (1) Takes arguments? (2) How many steps/phases? 
 ## Step 2: Check for conflicts
 
 ```bash
+**First decide which repo the skill belongs to.** A work skill (work tooling, config service,
+Jira/wiki, monorepo workflows) goes in `~/.dotfiles-private/config/opencode/skills/$NAME/`
+as a real directory — it is picked up via `skills.paths` in that repo's
+`opencode/opencode.json`, and it must NOT be created under or symlinked into
+`~/.config/opencode/skills/`, which resolves into the personal `~/.dotfiles` repo.
+Everything below assumes a personal skill; for a work skill substitute that path and
+commit in `~/.dotfiles-private`.
+
 test -d ~/.config/opencode/skills/$NAME
 ```
 
