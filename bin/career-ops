@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Open the career-ops checkout in an AI CLI. The skill, modes and commands only
+# resolve while cwd is the checkout; personal data lives in the external data root.
+set -euo pipefail
+
+CAREER_OPS_HOME="${CAREER_OPS_HOME:-${HOME}/.local/share/career-ops}"
+
+if [ ! -d "${CAREER_OPS_HOME}" ]; then
+    echo "career-ops not installed — run: ./install --packages" >&2
+    exit 1
+fi
+
+cd "${CAREER_OPS_HOME}"
+exec "${CAREER_OPS_CLI:-opencode}" "$@"

@@ -42,3 +42,7 @@
       description: Download zjstatus / zellij-workspace plugins
       stdout: true
       stderr: true
+    - command: setup/packages/career-ops.sh
+      description: Install/update career-ops checkout + data root
+      stdout: true
+      stderr: true

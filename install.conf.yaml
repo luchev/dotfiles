@@ -98,6 +98,7 @@
     # ── ~/.local/bin (first on PATH). The work repo installs its agentcli shim as
     # `opencode-work`, so plain `opencode` stays personal either install order.
     ~/.local/bin/opencode: bin/opencode
+    ~/.local/bin/career-ops: bin/career-ops
 
 - shell:
     - command: setup/merge-claude-settings.sh
