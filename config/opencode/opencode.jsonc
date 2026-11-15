@@ -99,23 +99,23 @@
 
   // ── Models ───────────────────────────────────────────────────────────────────
   // Primary model for main agents — muse-spark via opencode zen (free)
-  "model": "opencode/iceman-free",
+  "model": "deepseek/deepseek-v4-flash-free",
   // Lightweight tasks (title generation, etc.) — same model for consistency
-  "small_model": "opencode/iceman-free",
+  "small_model": "deepseek/deepseek-v4-flash-free",
 
   // ── Agents ───────────────────────────────────────────────────────────────────
   "agent": {
     "build": {
       "steps": 100,
-      "model": "opencode/iceman-free"
+      "model": "deepseek/deepseek-v4-flash-free"
     },
-    "Sisyphus-Junior": { "model": "opencode/iceman-free" },
-    "explore": { "model": "opencode/iceman-free" },
-    "librarian": { "model": "opencode/iceman-free" },
-    "multimodal-looker": { "model": "opencode/iceman-free" },
-    "oracle": { "model": "opencode/iceman-free" },
-    "title": { "model": "opencode/iceman-free" },
-    "summary": { "model": "opencode/iceman-free" }
+    "Sisyphus-Junior": { "model": "deepseek/deepseek-v4-flash-free" },
+    "explore": { "model": "deepseek/deepseek-v4-flash-free" },
+    "librarian": { "model": "deepseek/deepseek-v4-flash-free" },
+    "multimodal-looker": { "model": "deepseek/deepseek-v4-flash-free" },
+    "oracle": { "model": "deepseek/deepseek-v4-flash-free" },
+    "title": { "model": "deepseek/deepseek-v4-flash-free" },
+    "summary": { "model": "deepseek/deepseek-v4-flash-free" }
   },
   // ── Permissions ───────────────────────────────────────────────────────────────
   // Allow all tools without prompts — matches the broad allow-list in
@@ -136,9 +136,14 @@
   // Migrated from ~/.claude/skills and ~/.gemini/skills into a unified set.
   // On work machines this path is instead listed in the work-owned
   // opencode.json, alongside its skill prefixes.
-  "skills": {
-    "paths": ["~/.config/opencode/skills"]
-  },
+  //
+  // career-ops is a separate checkout (setup/packages/career-ops.sh). Adding it
+  // as a source makes `career-ops` loadable from any directory; its SKILL.md
+  // walks up from its own file to find the checkout root and data root.
+  "skills": [
+    "~/.config/opencode/skills",
+    "~/.local/share/career-ops/.opencode/skills"
+  ],
   // ── Experimental ─────────────────────────────────────────────────────────────
   "experimental": {
     // Parallel tool calls in a single round-trip — significant speedup
