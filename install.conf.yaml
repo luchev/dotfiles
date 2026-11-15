@@ -88,6 +88,9 @@
     ~/Library/Application Support/com.mitchellh.ghostty/config: Library/Application Support/com.mitchellh.ghostty/config
     ~/Library/Application Support/com.mitchellh.ghostty/shaders: Library/Application Support/com.mitchellh.ghostty/shaders
 
+    # ── launchd agents ───────────────────────────────────────────────────
+    ~/Library/LaunchAgents/io.career-ops.scan.plist: Library/LaunchAgents/io.career-ops.scan.plist
+
     # ── ~/bin scripts (individual: ~/bin holds unmanaged tools too) ──────
     ~/bin/claude-mem-refresh-token.sh: bin/claude-mem-refresh-token.sh
     ~/bin/mem-migrate.py: bin/mem-migrate.py
