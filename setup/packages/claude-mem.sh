@@ -20,6 +20,13 @@ else
     echo "✓ claude-mem already installed"
 fi
 
+# Context still reaches the model; this only stops it being echoed to the terminal.
+SETTINGS="${HOME}/.claude-mem/settings.json"
+if [ -f "$SETTINGS" ] && command -v jq >/dev/null 2>&1; then
+    jq '.CLAUDE_MEM_CONTEXT_SHOW_TERMINAL_OUTPUT = "false"' "$SETTINGS" > "${SETTINGS}.tmp" \
+        && mv "${SETTINGS}.tmp" "$SETTINGS"
+fi
+
 # Gateway tokens are typically short-lived. ./install refreshes one
 # (setup/claude-mem-token.sh), but a machine can go days between applies.
 # The refresh script no-ops unless a gateway config exists, so installing the

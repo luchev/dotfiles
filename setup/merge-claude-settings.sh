@@ -56,6 +56,8 @@ printf '%s' "$current" | jq \
 | .skipAutoPermissionPrompt           = true
 | .permissions.defaultMode            = "auto"
 | .permissions.additionalDirectories  = [$home]
+  # Provisioning tool re-adds these on update; they print a banner every launch.
+| del(.companyAnnouncements)
 
   # Union rather than replace: external tooling and per-project prompts add
   # entries here too, and losing them would mean re-approving everything.

@@ -1221,10 +1221,14 @@ try {
 }
 
 
-# DeepSeek configuration (anthropic-compatible API — used by OpenCode)
-$env.ANTHROPIC_BASE_URL = "https://api.deepseek.com/anthropic"
-$env.ANTHROPIC_AUTH_TOKEN = ($env | get --optional DEEPSEEK_API_KEY | default "")
-$env.ANTHROPIC_MODEL = "deepseek-v4-flash"
-$env.ANTHROPIC_DEFAULT_OPUS_MODEL = "deepseek-v4-pro[1m]"
-$env.ANTHROPIC_DEFAULT_SONNET_MODEL = "deepseek-v4-pro[1m]"
-$env.ANTHROPIC_DEFAULT_HAIKU_MODEL = "deepseek-v4-flash"
+# DeepSeek configuration (anthropic-compatible API — used by OpenCode).
+# Only when a key is set: on machines where Claude Code runs via another gateway,
+# a leaked ANTHROPIC_MODEL triggers a "model restricted" warning every launch.
+if ($env | get --optional DEEPSEEK_API_KEY | default "") != "" {
+  $env.ANTHROPIC_BASE_URL = "https://api.deepseek.com/anthropic"
+  $env.ANTHROPIC_AUTH_TOKEN = $env.DEEPSEEK_API_KEY
+  $env.ANTHROPIC_MODEL = "deepseek-v4-flash"
+  $env.ANTHROPIC_DEFAULT_OPUS_MODEL = "deepseek-v4-pro[1m]"
+  $env.ANTHROPIC_DEFAULT_SONNET_MODEL = "deepseek-v4-pro[1m]"
+  $env.ANTHROPIC_DEFAULT_HAIKU_MODEL = "deepseek-v4-flash"
+}
