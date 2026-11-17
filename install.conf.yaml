@@ -55,6 +55,8 @@
     ~/.config/opencode/command: config/opencode/command
     ~/.config/opencode/prompts/verify.txt: config/opencode/prompts/verify.txt
     ~/.config/opencode/skills: config/opencode/skills
+    ~/.config/opencode/AGENTS.md: config/opencode/AGENTS.md
+    ~/.config/opencode/agents/architect.md: config/opencode/agents/architect.md
 
     # ── opencode-personal: config dir used by bin/opencode (OPENCODE_CONFIG_DIR)
     # Keeps the agentcli/work config out. instructions.md and skills still resolve
