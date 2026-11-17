@@ -1,6 +1,6 @@
 ---
 name: lint-go
-description: Check or fix Go coding conventions. Use when the user says "lint", "check conventions", "fix style", "add a convention", or asks to apply/check Go coding practices.
+description: Go-specific coding conventions (naming, errors, concurrency, enums, style, performance). Loaded by the `lint` skill for `.go` files; load it directly only when the user names Go explicitly, e.g. "lint-go", "check the Go conventions", "add a Go convention". For a generic "lint" request use `lint`.
 ---
 
 # /lint-go — Go Coding Conventions
@@ -12,8 +12,25 @@ description: Check or fix Go coding conventions. Use when the user says "lint", 
 - `/lint-go` — list all conventions
 - `/lint-go add` — record a new convention (describe it next)
 
+Called from `/lint`, you receive the files, optional line ranges, and the mode. Check only those lines. Language-neutral rules (comments, error handling, design, tests) live in `/lint`; this file holds only Go.
+
 **Check mode:** print `<file>:<line>  [Rule]  <description>` per violation, summary at end.
 **Fix mode:** same report first, then edit each violation and confirm tests pass.
+
+### High-signal patterns
+
+Grep the scoped lines for these first; each maps to a rule that is easy to miss. This is a backstop, not a substitute for the full list.
+
+| Pattern | Rule |
+|---|---|
+| `chan ` variable not named `<subject><What>Ch` | N6 |
+| `make(map[...]...)` not named `<Key>To<Value>` | N7 |
+| `panic(` in production code | E8 |
+| `failed to ` in `fmt.Errorf` or `errors.New` | E7 |
+| `context.With*` not followed by `defer cancel()` | C6 |
+| `else {` after a `return`/`continue`/`break` in the `if` body | O2 |
+| `[]byte("constant")` inside a loop | P2 |
+| local `contains`/`InSlice` helper or loop-with-equality returning bool | O13 |
 
 ---
 
@@ -43,6 +60,7 @@ description: Check or fix Go coding conventions. Use when the user says "lint", 
 **F4.** Avoid named return values except for disambiguation in very short functions
 **F5.** Don't mutate input arguments — copy if modification is needed
 **F6.** Comment unnamed bool literals at call sites — `process(data, true /* overwrite */)` not `process(data, true)`
+**F7.** Functions do one thing and stay short — target ≤15 lines, hard limit ~30. A pure sequence of simple steps with no branching (e.g. wiring in `setup()`) may run longer.
 
 ---
 
@@ -100,6 +118,7 @@ description: Check or fix Go coding conventions. Use when the user says "lint", 
 **C3.** Every goroutine must have a defined exit condition; document ownership
 **C4.** Never start a goroutine in `init()`
 **C5.** Use typed atomic wrappers from `sync/atomic` (e.g. `atomic.Bool`, `atomic.Int64`) instead of raw `int32` with manual `atomic.Load`/`atomic.Store` calls — raw reads without atomic ops are a data race
+**C6.** `context.With*` is followed on the next line by `defer cancel()` — never separated by other code. `ctx, cancel := context.WithTimeout(p, d); defer cancel()`
 
 ---
 
@@ -121,6 +140,8 @@ description: Check or fix Go coding conventions. Use when the user says "lint", 
 as clean, so a `gofmt`-clean file can still fail the CI import check. Large repos often vendor
 the binary in-tree rather than putting it on `PATH`.
 **O12.** In loops, use `continue` to guard early — `if v.F1 != 1 { continue }; process(v)` not `if v.F1 == 1 { process(v) } else { ... }`
+**O13.** Use `slices.Contains(list, target)` — flag local `InSlice`/`contains` helpers and inline loops that only test membership.
+**O14.** Use `slices.Sorted(maps.Keys(m))` (Go 1.23+) — flag local `sortedKeys` helpers and manual `append` + `sort.Strings`.
 
 ---
 
@@ -170,6 +191,7 @@ the binary in-tree rather than putting it on `PATH`.
 **EN2.** String conversion uses a package-level lookup map, never a switch (switch silently compiles with missing cases) — `var _statusNames = map[Status]string{...}; func (s Status) String() string { if n, ok := _statusNames[s]; ok { return n }; return "unknown" }`
 **EN3.** Expose both `String()` and `ParseXxx(s string) (Type, error)` for every enum
 **EN4.** Use `iota` starting at 1 for enums; 0 is the "unset/invalid" zero value
+**EN5.** `ParseXxx` returns the invalid zero value with an error for unknown input — never a default variant. `return EnumInvalid, fmt.Errorf("unknown value: %s", s)`
 
 ---
 
@@ -197,3 +219,5 @@ the binary in-tree rather than putting it on `PATH`.
 ### Time
 
 **TM1.** When forced to store duration/timestamp as a non-`time.Duration`/`time.Time` type, include the unit in the name — `IntervalMillis int` not `Interval int`
+**TM2.** Use `time.Time` and `time.Duration` in struct fields, params, and APIs — never strings or numeric epochs unless an external protocol requires them.
+**TM3.** Store timestamps in UTC; convert with `t.In(loc)` only at display boundaries.

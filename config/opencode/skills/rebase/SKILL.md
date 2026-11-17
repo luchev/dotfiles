@@ -66,7 +66,16 @@ Normalize each branch's upstream to local parent:
 - `origin/main`, `main`, or empty → **main** (root)
 - `origin/<X>` where `<X>` is in worktree set → `<X>`
 - Local `<X>` in worktree set → `<X>`
-- Otherwise → **main**
+- Local `<X>` that **exists as a ref but has no worktree** → `<X>` anyway; it is a stack
+  parent, see below. Never substitute main for it.
+- Upstream ref does not exist at all → **main**
+
+> **Falling back to main for an existing parent silently flattens the stack.** Stack
+> parents usually have *no* worktree — the author works in the tip and leaves the parents
+> as bare refs. Rebasing the tip onto main drops its ancestors from its own history and
+> turns a stacked PR into a flat one. The damage is invisible locally and only surfaces at
+> the next publish as an unexplained force-push. Verify afterwards with
+> `git rev-list --count main..<branch>`: a 4-deep stack's tip must be 4 ahead, not 1.
 
 BFS level-order from main. Process all of level N before N+1.
 
@@ -86,6 +95,30 @@ Maintain `failed_set`. For each `(branch, path)` in BFS order (skip main):
 1. If parent in `failed_set`: mark `branch` as skipped, continue
 2. Determine target: if `UPSTREAM[branch]` starts with `origin/` use it; else use `normalized_parent(branch)`
 3. `git -C <path> rebase <target>` — on failure: apply **[Conflict Resolution]**. If still fails: add to `failed_set`.
+
+**Rebasing a parent that has no worktree:** borrow the stack tip's worktree and cycle
+branches through it. Record the original branch first and restore it at the end, so a
+failure mid-chain does not strand the worktree on someone else's branch:
+
+```bash
+W=.worktrees/<tip>; ORIG=$(git -C $W branch --show-current); PARENT=main
+for b in <root> <...> <tip>; do          # strict parent→child order
+  git -C $W checkout -q "$b" || break
+  git -C $W rebase "$PARENT" || { git -C $W rebase --abort; echo "ABORTED at $b"; break; }
+  PARENT=$b
+done
+git -C $W checkout -q "$ORIG"
+```
+
+Rebase leaves `branch.<name>.merge` untouched, so upstream tracking — and therefore the
+stack topology — survives. Do not re-point anything afterwards.
+
+**A worktree is not the unit of work; a branch is.** Two worktrees can end up on the same
+branch. Rebasing in one silently moves the other's `HEAD` out from under its working
+tree, and every file that differs between the two commits shows up as a spurious
+modification there (observed: a dirty count going from 20,340 to 21,183). Rebase each
+*branch* once, and report any worktree sharing a branch with another instead of visiting
+it twice.
 
 ### A6: Report
 

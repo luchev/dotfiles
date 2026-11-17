@@ -1,7 +1,7 @@
 ---
 name: commit-msg
 description: Generate a git commit message from branch changes and git history. The body doubles as a PR description (works directly with `gh pr create`). Amends the latest commit or creates an empty placeholder. Does not push or publish.
-allowed-tools: Bash(git:*), Read
+allowed-tools: Bash(git:*), Bash(gh api:*), Bash(awk:*), Read
 ---
 
 # /commit-msg — Generate Commit Message
@@ -79,6 +79,11 @@ are **not** used — the shape above is already scannable.
 **Include:** the reason the change exists, and any decision a reviewer could
 reasonably get wrong on their own. Everything else is in the diff.
 
+**Lead with the defect, not the mechanism.** For a bug fix the first clause says what
+goes wrong for a user or an operator ("reports a converged rollout as failed"); the
+mechanism follows. A body that opens on internals reads as a refactor, and a reviewer
+skimming the list cannot tell it is a fix at all.
+
 > Step 2's "match the tone of recent commits" applies to vocabulary and
 > formatting only. Never inherit another commit's verbosity — this budget wins.
 
@@ -106,6 +111,72 @@ reference render as a link. Do not write literal `##` headings; this tooling add
 
 Detect this case from the repo's own publish workflow and conventions; the exact label
 names are per-tool. Elsewhere, use the unlabelled shape above.
+
+### Step 4c: When the change is about ordering, draw it
+
+A race, a stale read, two counters sampled at different instants — prose makes the reader
+rebuild the interleaving in their head, and they will rebuild it wrong. Draw the lanes
+instead. This is the one place a fenced block beats sentences, and it **replaces** the
+prose it would have taken, so the budget above still holds.
+
+Two lanes and one event row. Each lane is "counted / true" (`█`) until it stops, then
+"not" (`╌`). Mark where each value is sampled. The gap between the lane ends is the bug:
+
+```
+            t0     t1     t2     t3     t4     t5
+                   walk   ack    read   check  decr
+ patch on   ██████████████┐
+ client                   └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌  no outstanding patch
+ counted    ███████████████████████████████████┐
+ in Pending                                    └╌╌  decremented
+                          ├─────── skew ───────┤
+                                 ▲      ▲
+                                 │      └ recheck → ExcludedPending = 0
+                                 └ read ──────────→ Pending         = 2
+```
+
+Pair it with a before/after row when the consequence is arithmetic — the diagram says why
+the numbers disagree, the table says why that mattered:
+
+```
+             Count  Pending  ExclCount  ExclPending │ tracked  │ buckets
+  observed     4       2         3           0      │  1 /  2  │ v1:0  pending:2  failed:1
+  with cap     4       2         3           0      │  1 /  1  │ v1:0  pending:1
+```
+
+Rules: fixed tick spacing, every marker on a tick column — verify with
+`awk '{printf "%3d  %s\n", length, $0}'` before committing, because a diagram that is one
+column off is worse than no diagram. It will not reflow on a phone.
+
+**Label lanes with the state, not a paraphrase.** `outstandingPatches (map on coordinator)`
+beats "patch on client" — the reader can go find it. Tag each lane with the function that
+consults it. Two failure modes to avoid, both hit in review: packing differently-named
+numbers behind a slash (`1 / 2`), and drawing arrows at two ticks when the disagreement is
+between the *lanes*, not between the *times*.
+
+### Step 4d: Linking identifiers inside the diagram
+
+Markdown is inert inside a ```` ``` ```` fence, so the names cannot be links there. An HTML
+`<pre>` keeps the monospace layout **and** parses `<a>`; the host's sanitiser allows both
+(it only adds `rel="nofollow"`). Anchor tags render at zero width, so alignment is
+unaffected.
+
+```html
+<pre>
+ <a href="...stream_coordinator.go?L164">outstandingPatches</a>   ██████████████┐
+</pre>
+```
+
+Pin every link to an immutable revision the code host has actually indexed, and re-read each
+cited line **at that revision** — not at HEAD — since your own change may add lines above it.
+Then render-check the whole body before pushing:
+
+```bash
+gh api --method POST /markdown -f mode=gfm -f text="$(cat body.md)"
+```
+
+Confirm the anchor count and that the columns survived. Reading the body back after pushing
+(`gh pr view <n> --json body`) is the second check.
 
 ## Step 5: Determine mode
 
