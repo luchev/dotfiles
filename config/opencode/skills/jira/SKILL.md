@@ -10,8 +10,8 @@ small curl wrapper; a dedicated Jira CLI works too if one is installed.
 
 ## Which Jira is it?
 
-First, read `connection-local.md` next to this file if it exists. It holds this machine's
-instance hosts, auth and tool names, and is deliberately not committed.
+First, load any environment-specific Jira skill that is available (one that names this
+machine's instance hosts, auth, field IDs and tool names). It overrides the defaults here.
 
 A company can run more than one Jira. Before acting on a ticket the user names:
 
