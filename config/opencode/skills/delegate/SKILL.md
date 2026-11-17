@@ -136,7 +136,9 @@ The reviewer gets three paths (brief, report, review package) plus the global
 constraints copied verbatim from the plan. The diff never enters your context.
 
 Both verdicts are required: **spec compliance** and **code quality**. The
-implementer's self-review does not substitute for either.
+implementer's self-review does not substitute for either. Point the reviewer at
+the invariant check and the additive-findings rule in `review/SKILL.md`: a
+finding that asks for more code needs a concrete failure scenario.
 
 Do not:
 - ask the reviewer to re-run tests the implementer already ran on the same code
@@ -198,6 +200,10 @@ finding yourself:
 Adjudicate only at the cap. Adjudicating early to end a loop is pre-judging
 under another name. Every adjudication is a ledger line; silent discards are
 forbidden.
+Tell the first-pass reviewer to flag each bug class with every site it occurs at,
+and every re-reviewer never to repeat a finding already ADDRESSED or parked. Most
+long loops come from issues present at the first pass but reported one round at a time.
+
 
 ### 5. Complete
 

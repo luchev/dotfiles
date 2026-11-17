@@ -16,8 +16,9 @@ automatically. Memory answers "what happened in this project." Config answers
 "how I work everywhere." A lesson that has proven itself across projects belongs
 in the second.
 
-Nothing is deleted. Memory stays canonical; promotion copies a lesson to a
-surface that loads without being searched for.
+Promotion deletes nothing: memory stays canonical, and promotion copies a lesson to
+a surface that loads without being searched for. Consolidation (D2b) is the one
+step that merges and prunes, and only with approval.
 
 ---
 
@@ -52,6 +53,27 @@ Promote on evidence, not on whether something sounds general.
 
 A single vivid lesson is the most common false positive. One occurrence is a
 fact about one project; it stays where it is.
+
+## D2b: Consolidate each project's memory
+
+The periodic "dreaming" pass. Memory that only grows ends up past the load cap
+(200 lines / 25KB of `MEMORY.md`), and whatever sits past it is invisible.
+
+```bash
+for f in ~/.claude/projects/*/memory/MEMORY.md; do printf '%6s %7s  %s\n' $(wc -lc < "$f") "$f"; done
+```
+
+Per project, propose:
+
+- **Merge** files that record the same fact, or several facts about one task, into
+  one page; repoint `[[links]]` and index lines at the survivor.
+- **Delete** memories that are wrong, superseded, or about finished work with no
+  future use. Verify against the code or config first: a memory naming a flag or
+  file that no longer exists is stale.
+- **Compact the index**: one line per topic, not per file, until it is under 150
+  lines / 20KB.
+
+Show the merge/delete list in D6 with the rest; never prune without approval.
 
 ## D3: Classify the destination
 

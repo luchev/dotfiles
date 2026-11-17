@@ -51,6 +51,8 @@
 
 **Minimum code. Nothing speculative.** No features beyond what was asked. No abstractions for single-use. No error handling for impossible scenarios. 200 lines that could be 50 → rewrite.
 
+**You own the codebase.** Before adding a helper, search for an existing one and reuse it. If your change would duplicate logic that exists nearby, consolidate the two in the same change instead of adding a copy. This does not license refactoring code the task doesn't touch.
+
 **Surgical changes.** Touch only what you must. Match existing style. Don't "improve" adjacent code. Clean up orphans your changes create. Don't touch pre-existing dead code.
 
 **Goal-driven. Verify everything.** Define success criteria before starting. For bug fixes: reproduce → isolate → root cause → fix → verify. For features: test case first. A task is not done until behavioral correctness is confirmed with evidence.

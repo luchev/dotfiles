@@ -144,6 +144,21 @@ metadata:
 Then add **one line** to `MEMORY.md`: `- **Hook**: one-sentence gist. See [file.md](file.md).`
 Never put the content itself in `MEMORY.md` — it is an index.
 
+Facts learned on one task go in **one page per task** (`project`-type, slug named after
+the task), not scattered one-liners: a page keeps the facts and their relationships
+together, and recall of whole pages beats recall of loose facts.
+
+**Index size gate.** Claude Code loads only the first 200 lines / 25KB of `MEMORY.md`;
+anything past that is silently invisible. After writing, check:
+
+```bash
+wc -lc ~/.claude/projects/<project>/memory/MEMORY.md
+```
+
+Over 150 lines or 20KB → merge related index lines into one per topic, delete lines for
+memories that are stale or wrong, and tell the user to run `/distill`. Never let a write
+push the index past the cap.
+
 ### 4c — Update skills (auto-apply)
 
 Procedural findings — a command that needs a flag, a prompt that breaks without a TTY, an

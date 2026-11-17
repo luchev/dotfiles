@@ -29,6 +29,12 @@ Read the PR description and the linked issue. Know what the change is *supposed*
 to do before judging whether it does. A review that never states the intent is
 reviewing lines, not a change.
 
+Then list the **invariants** the change must keep — what must stay true for
+callers, data, and concurrent paths (ordering, idempotency, auth on every entry
+point, backward-compatible wire formats, lock discipline). Check each one in
+Step 4 and report it as held or broken. Line-level findings that touch no intent
+or invariant are nitpicks at most.
+
 ### Step 2: Get the code
 
 ```bash
@@ -83,6 +89,10 @@ Rules:
   be written, the finding isn't 100.
 - Nitpicks and praise are exempt from the filter — they aren't defect claims. Everything
   under Blocking and Strong Suggestions is subject to it.
+- **Additive findings need a failure.** "Add an abstraction / interface / config
+  knob / retry / validation / error handling / more tests" scores 0 unless you can
+  write the concrete scenario that breaks without it. Reviewers asked to find
+  problems drift into over-engineering; a smaller diff is never a defect.
 - Discard sub-80 findings silently. Listing "possible issues" with low confidence shifts
   verification onto the reader and is what makes reviews ignorable.
 

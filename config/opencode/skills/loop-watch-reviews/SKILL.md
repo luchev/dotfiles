@@ -153,6 +153,10 @@ Each prompt must say:
 > - `FINDINGS:` bullets, each `file:line — what is wrong`. Empty for Clean.
 > - `HEAD_SHA:` the sha you reviewed.
 >
+> Flag the bug class, not one instance: if a defect pattern recurs, list every site in
+> one finding. A later round discovering a site you already read is the main cause of
+> long review loops.
+>
 > A finding you cannot point at a line for does not go in the list. If the diff would not
 > fetch, return `VERDICT: Unreviewed` and say why — never guess.
 
@@ -163,6 +167,12 @@ Each prompt must say:
 | `Concerns` | Something you would want answered before stamping. |
 | `Blocking` | A correctness, security, or data-loss defect. |
 | `Unreviewed` | Could not fetch or could not judge. Say why. |
+
+**A re-review converges.** Give the subagent the previous findings and the diff since the
+last reviewed sha only (`git diff <old_head>..<new_head>`). It verdicts each old finding
+addressed / open and flags new defects in the new diff; it never re-raises a finding the
+author already answered, and never reviews unchanged code again. After the third
+re-review of one PR, stop reviewing it and mark it `Concerns — needs a human call`.
 
 Two things reviewers routinely get wrong, worth stating in the prompt: an automated
 "fix the build" commit can invert test assertions while resolving a rebase, so a green

@@ -42,6 +42,9 @@ read-only access. Require a verdict per claim: **SURVIVES / REFUTED / UNTESTABLE
 with its own proof link.
 
 - Run challenges for independent claims in parallel.
+- Scope the challenger to the claims. "It should also handle X" or "a fuller fix would
+  add Y" is not a refutation — tell it so in the brief, or it will pad the verdict with
+  scope.
 - A surviving objection becomes an explicit unverified line, not a silent omission.
 - A refuted claim is rewritten and the retraction left visible, never quietly dropped.
 - This is the standing exception to any "don't use subagents" default.

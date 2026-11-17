@@ -154,6 +154,13 @@ either names an action, a threshold, or a prohibition with teeth, or it goes.
 
 **Stop conditions:** `**Stop here.** <reason>` when blocking further progress.
 
+**Discipline skills** (ones that tell the agent to do something it is tempted to skip:
+tests, verification, root cause, review) get two more sections. A **Rationalizations to
+Reject** table pairs each excuse the agent will offer for skipping a step with the reason it's
+wrong. An **Evidence** line lists what must be shown before the skill counts as done.
+Agents talk themselves out of steps in predictable ways; naming the excuse ahead of time
+closes it off.
+
 **Guardrails:** read before editing; check preconditions before destructive steps; never `git add -A`.
 
 ## Step 4: Report

@@ -70,7 +70,7 @@ line when there is no issue. Headings (`## Intent`, `## Changes`, `## Test Plan`
 are **not** used — the shape above is already scannable.
 
 **Never include:**
-- Evidence dumps: backtest tables, per-zone/per-host numbers, log excerpts, metric peaks. State the conclusion ("thresholds don't hold outside the OCI zones") and let the reviewer ask.
+- Evidence dumps: backtest tables, per-zone/per-host numbers, log excerpts, metric peaks. State the conclusion ("thresholds don't hold outside the OCI zones") and let the reviewer ask. `/publish` attaches test output to the PR in a collapsed `<details>` block; long evidence a reviewer needs goes there too, never in the commit.
 - Historical narrative: what a previous PR/diff did, how the code got here, quotes from old descriptions. One clause max if it's the actual reason.
 - Follow-up work not in this change. That belongs in a ticket or the PR comments.
 - Justification of choices nobody disputed, or restatement of what a bullet already said.

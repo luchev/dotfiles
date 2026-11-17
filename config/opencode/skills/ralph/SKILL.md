@@ -54,7 +54,7 @@ ralph -m <model>         # pin model, else opencode default
 ```
 
 Monitor: `tail -f .ralph/log-N.txt`. Stop: Ctrl-C (committed progress survives).
-Exits: 0 complete · 3 blocked-by-agent · 4 crash streak · 5 iteration budget spent.
+Exits: 0 complete · 3 blocked-by-agent · 4 crash streak · 5 iteration budget spent · 6 spend cap hit (`-b USD`, default $20).
 
 ## Step 3 — after completion
 

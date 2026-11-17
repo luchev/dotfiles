@@ -5,16 +5,17 @@ description: Full publish pipeline — rebases, updates the commit message, runs
 
 # /publish — Full Publish Pipeline
 
-Rebase → commit message → tests → create/update PR.
+Rebase → commit message → tests → fresh-context review → create/update PR.
 
 ## Argument Parsing
 
 - (empty) — current branch
 - `--draft` — PR as draft
 - `--skip-tests` — skip test step
+- `--skip-review` — skip the fresh-context review (Step 5b)
 - `--no-auto-merge` — disable auto-merge label (default: ON)
 
-Parse: `DRAFT`, `SKIP_TESTS`, `AUTO_MERGE` (default true).
+Parse: `DRAFT`, `SKIP_TESTS`, `SKIP_REVIEW`, `AUTO_MERGE` (default true).
 
 ## Step 1: Sanity check
 
@@ -54,11 +55,28 @@ git diff @{u}..HEAD --name-only 2>/dev/null | grep '\.go$' \
 
 ## Step 5: Run tests (skip if `--skip-tests`)
 
+With `--skip-tests`, run `rm -f /tmp/publish-test.log` instead so Step 7 does not attach a stale log.
+
 ```bash
-go test ./...
+go test ./... 2>&1 | tee /tmp/publish-test.log
 ```
 
 Stop on failure.
+
+## Step 5b: Fresh-context review (skip if `--skip-review`)
+
+You wrote this change, so you read it the way you meant it. Spawn one subagent
+that has none of this session's context, giving it only:
+
+- the base from Step 1b,
+- the commit message (the stated intent),
+- the instruction: *"Run the `review` skill on `git diff <base>...HEAD` in
+  `<repo path>`, read-only. Report only BLOCKING findings, each with file:line and
+  the failure scenario. Return `CLEAN` if there are none."*
+
+Do not summarise the change for it or say what you already checked: that anchors
+it on your reading. A BLOCKING finding → stop, show it, and ask whether to fix or
+publish anyway. `CLEAN` → continue.
 
 ## Step 6: Determine PR action
 
@@ -75,6 +93,18 @@ No existing PR → **create**. PR exists → **update**.
 ```bash
 TITLE=$(git log -1 --format="%s")
 BODY=$(git log -1 --format="%b")
+# Evidence goes collapsed, after the description, never in the commit body:
+# reviewers see the why first and expand the proof only if they want it.
+if [ -s /tmp/publish-test.log ]; then
+  BODY="$BODY
+
+<details><summary>Test output</summary>
+
+\`\`\`
+$(tail -n 40 /tmp/publish-test.log)
+\`\`\`
+</details>"
+fi
 
 gh pr create \
   --title "$TITLE" \

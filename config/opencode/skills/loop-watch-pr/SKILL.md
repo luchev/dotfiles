@@ -170,6 +170,10 @@ allow an unambiguous fix confined to the PR's own files, verified by running
 the failing test locally, then push. Name the allowed files explicitly in the
 prompt.
 
+**Three CODE fix attempts per check, then report and stop fixing it.** Each failed
+attempt is evidence the agent cannot see the problem; a fourth push only churns CI and
+re-requests review.
+
 > A failure in a package this PR does not touch means something else landed on
 > the base branch. Do NOT guess. Report and stop.
 

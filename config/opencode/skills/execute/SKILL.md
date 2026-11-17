@@ -85,6 +85,18 @@ After all tasks are verified:
 - Dependencies are missing
 - Tests fail unexpectedly
 
+### Rationalizations to Reject
+
+| Excuse | Reality |
+|--------|---------|
+| "This task is trivial, no need to run tests" | Trivial tasks break builds. Run the verification step. |
+| "I'll verify the whole batch at the end" | Then a failure can't be traced to a task. Verify each task. |
+| "The plan's approach is wrong, I'll do it better" | Stop and raise it. Silent deviation breaks every later task that builds on it. |
+| "Tests failed but it's unrelated" | Prove it: the same failure on the base commit. Otherwise it's yours. |
+| "Close enough to done" | Done means every step passed verification with output shown. |
+
+**Evidence per task:** the verification command and its output, not a summary of it.
+
 ### ✅ Key Reminders:
 
 - **Review critically first** - Don't blindly execute

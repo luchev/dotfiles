@@ -329,6 +329,23 @@ http POST https://api.example.com/login email=user@example.com password=test
 | "Let's rewrite it" | Fix the root cause, don't paper over it |
 | "It's probably X" | Prove it with data, don't assume |
 
+For a security-sensitive bug, have one agent write the failing test and a different one
+write the fix: see "Split red and fix" in `orchestrate-agents`.
+
+## Rationalizations to Reject
+
+Each of these is how a debugging session ends early with the bug still there.
+
+| Excuse | Reality |
+|--------|---------|
+| "The fix works, so that was the cause" | A fix that passes once proves nothing. Show the repro failing before and passing after. |
+| "Can't reproduce locally — I'll fix it from the logs" | Then it's a hypothesis. Label it unverified and say what would confirm it. |
+| "It's flaky, a retry fixes it" | Flaky is a symptom. Retries hide races and resource leaks. |
+| "The root cause is upstream, out of scope" | Prove it with a link to the upstream code or issue, or keep digging. |
+| "Adding a nil check stops the crash" | Ask why the value is nil. A guard at the crash site is not the cause. |
+
+**Evidence before "fixed":** the failing repro command, its output before the fix, the same command passing after, and the regression test that now covers it.
+
 ## When Stuck
 
 | Situation | Action |

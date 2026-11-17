@@ -5,15 +5,17 @@
 #   ralph                    # grind ./PROMPT.md
 #   ralph -f plan.md -n 50   # custom file, more iterations
 #   ralph -m provider/model  # pin a model
+#   ralph -b 50              # stop once the loop has spent \$50
 set -uo pipefail
 
 usage() {
   cat <<EOF
-usage: ralph [-f FILE] [-m MODEL] [-n MAX] [--marker STR] [--no-commit] [-h]
+usage: ralph [-f FILE] [-m MODEL] [-n MAX] [-b USD] [--marker STR] [--no-commit] [-h]
 
   -f FILE         prompt file (default: ./PROMPT.md)
   -m MODEL        pass through to \`opencode run -m\`
   -n MAX          max iterations (default: 25)
+  -b USD          hard spend cap for the whole run (default: 20; 0 = none)
   --marker STR    completion marker (default: RALPH_COMPLETE)
   --no-commit     don't git-commit progress each iteration
   -h              this help
@@ -23,6 +25,7 @@ EOF
 PROMPT_FILE="PROMPT.md"
 MODEL=""
 MAX_ITERS=25
+BUDGET=20
 MARKER="RALPH_COMPLETE"
 COMMIT=1
 
@@ -31,6 +34,7 @@ while [[ $# -gt 0 ]]; do
     -f) PROMPT_FILE="$2"; shift 2 ;;
     -m) MODEL="$2"; shift 2 ;;
     -n) MAX_ITERS="$2"; shift 2 ;;
+    -b) BUDGET="$2"; shift 2 ;;
     --marker) MARKER="$2"; shift 2 ;;
     --no-commit) COMMIT=0; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -90,7 +94,19 @@ Any other ending means the loop continues with the next chunk.
 Never claim $MARKER while checklist items remain.
 EOF
 
-echo "ralph: file=$PROMPT_FILE max=$MAX_ITERS marker=$MARKER commit=$COMMIT"
+# Project spend so far, from opencode's own accounting. Cost is the cap
+# rather than iterations: one runaway iteration can burn more than twenty
+# normal ones. Unreadable stats disable the cap with a warning, not silently.
+spent() {
+  opencode stats --all --project . --json 2>/dev/null | jq -r '.cost // empty' 2>/dev/null
+}
+START_COST=""
+if [[ "$BUDGET" != 0 ]]; then
+  START_COST="$(spent)"
+  [[ -n "$START_COST" ]] || echo "ralph: WARNING cannot read opencode stats — budget cap disabled" >&2
+fi
+
+echo "ralph: file=$PROMPT_FILE max=$MAX_ITERS budget=\$$BUDGET marker=$MARKER commit=$COMMIT"
 START_HEAD=""
 if [[ "$COMMIT" -eq 1 ]]; then
   if has_diff; then
@@ -154,6 +170,18 @@ for ((i = 1; i <= MAX_ITERS; i++)); do
       && echo "ralph: checkpoint committed (iteration $i)"
   elif [[ "$COMMIT" -eq 1 ]]; then
     echo "ralph: no changes this iteration"
+  fi
+
+  if [[ -n "$START_COST" ]]; then
+    now="$(spent)"
+    if [[ -n "$now" ]]; then
+      used="$(awk -v a="$now" -v b="$START_COST" 'BEGIN { printf "%.2f", a - b }')"
+      echo "ralph: spent \$$used of \$$BUDGET"
+      if awk -v u="$used" -v b="$BUDGET" 'BEGIN { exit !(u >= b) }'; then
+        echo "ralph: budget cap reached (\$$used >= \$$BUDGET) — stopping. Raise -b to continue." >&2
+        exit 6
+      fi
+    fi
   fi
 done
 

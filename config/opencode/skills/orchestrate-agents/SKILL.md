@@ -53,6 +53,20 @@ re-derive), the test gates it must pass, "stage only your own paths / never `git
 never commit `.env`", worktree-sync-first if isolated, and "report what changed + commands +
 commit hashes". For anything outward-facing or destructive, confirm with the user first.
 
+## Split red and fix for security-sensitive bugs
+
+For security issues and audits, one agent never both proves and fixes a bug. An agent that
+writes its own test writes it to pass its own fix.
+
+1. **Red agent:** given the finding only. Writes a failing test that exposes the bug,
+   commits it on its own branch, and reports the test name and its failing output. It may
+   not touch production code.
+2. **Fix agent:** a fresh agent, preferably a different model family, given the red
+   branch and the test name, not the red agent's reasoning. Makes the test pass without
+   editing the test. A fix that changes the test is rejected.
+3. **Review:** run `/review` on the combined diff. Confirm the test fails on the base commit
+   and passes on the fix. Treat any edit to the test file in the fix diff as BLOCKING.
+
 ## Work log & report lifecycle
 
 Maintain a work-log file with three sections: **In progress**, **Done — awaiting report**,
