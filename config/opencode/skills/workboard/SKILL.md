@@ -30,6 +30,12 @@ grep -inE "<employer>|<team>|<repo-slug>|\.internal|docs\.google\.com/document/d
   ~/.dotfiles/config/workboard/*.{html,sh,py,md}
 ```
 
+## Hosted copy
+
+If the work overlay is installed, the board is also served from a private hosted app and
+the collector pushes to it; its cron, update steps and debugging are in
+`~/.dotfiles-private/workboard/README.md`. Read that before touching cron or publishing.
+
 ## First move when it is down or stale
 
 The board is honest about staleness, so "old data" is a feed problem and "blank page"

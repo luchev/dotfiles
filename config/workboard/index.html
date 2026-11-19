@@ -235,6 +235,8 @@ const BUILD="2026-09-11 10:02";
   paint();
 })();
 const FILES=["prs","reviews","oncall","jira","health","tasks"];
+/* Under /v/<slug>/ (hosting) feeds are uploaded assets, served from the blob path. */
+const FEED_BASE=(m=>m?`/api/blob/${m[1]}/data/`:"data/")(location.pathname.match(/^\/v\/([^/]+)\//));
 const D={}, PREV={};
 
 /* Feeds are data/<name>.js files that call WB.set(). Script tags are used instead
@@ -418,7 +420,7 @@ function load(){
   FILES.forEach(f=>{
     const t=document.createElement("script");
     t.dataset.feed=f;
-    t.src=`data/${f}.js?v=${cycle}_${Date.now()}`;
+    t.src=`${FEED_BASE}${f}.js?v=${cycle}_${Date.now()}`;
     t.onerror=()=>{ if(D[f]===undefined){ D[f]=null; render(); } };
     document.head.appendChild(t);
   });
