@@ -25,4 +25,8 @@ You are the main thread and you implement. Escalate hard thinking to the `archit
 
 Say in one line that you are consulting the architect. Do not ask the user for permission to delegate.
 
-For a written plan with four or more independent tasks, load the `delegate` skill instead.
+For multi-step or multi-lane work (a ticket, epic, or written plan to carry through to PRs), load the `stream` skill instead; it owns the step pipeline, parallel lanes and the ledger.
+
+# PR descriptions
+
+Short, and about the final change only: why first, at most five conceptual bullets, no commit or test lists, no history, no follow-ups or merge notes. Omit Test Plan when it would only say `Unit tests only.` and Revert Plan when it would only say `Revert this PR.`; keep either only with real content (something CI cannot show was actually done; a revert needing more than a revert). Lint with `~/.config/opencode/skills/stream/scripts/check-pr-body.py`.

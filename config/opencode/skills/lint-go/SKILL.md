@@ -31,6 +31,7 @@ Grep the scoped lines for these first; each maps to a rule that is easy to miss.
 | `else {` after a `return`/`continue`/`break` in the `if` body | O2 |
 | `[]byte("constant")` inside a loop | P2 |
 | local `contains`/`InSlice` helper or loop-with-equality returning bool | O13 |
+| one-line call/literal with 2+ nested call or struct-literal arguments, or arguments sharing a line in a wrapped call | S9 |
 
 ---
 
@@ -47,8 +48,9 @@ Grep the scoped lines for these first; each maps to a rule that is easy to miss.
 **N7.** Maps: `<Key>To<Value>` — `environmentToPort` not `ports` or `mapping`
 **N8.** Unexported package-level vars/consts: prefix `_` — `var _defaultTimeout`. Exception: error vars use `err` prefix (E4). Local (function-scoped) constants do NOT get `_`.
 **N9.** No generic package names — `util`, `common`, `lib`, `shared`, `misc`, `helpers` are banned.
-**N10.** Don't shadow Go built-in identifiers (`error`, `string`, `len`, `cap`, `make`, `new`, `close`) as var/param/field names — use `errorMessage`, `msg`, `err`, `str` instead.
+**N10.** Don't shadow Go built-in identifiers (`error`, `string`, `len`, `cap`, `make`, `new`, `close`) as var/param/field names — use `errorMessage`, `err`, `text` instead.
 **N11.** Printf-style variadic functions must end with `f` so `go vet` can analyze format strings — `Wrapf` not `Wrap`.
+**N12.** No abbreviated names in new code (`txn`, `cfg`, `msg`, `req`, `resp`, `cnt`, `buf`, `tmp`): write `transaction`, `configuration`, `message`, `request`, `response`, `count`, `buffer`, `temporary`. Applies to variables, types, funcs, test names, helpers and file names. `ctx`, `err`, `ok` and loop indices are fine. Existing names stay.
 
 ---
 
@@ -205,6 +207,7 @@ the binary in-tree rather than putting it on `PATH`.
 **S6.** Use `var T` not `T{}` for all-zero-value structs — `var user User` not `user := User{}`
 **S7.** Use `&T{...}` not `new(T)` for struct pointer initialization — `&T{Name: "bar"}` not `new(T)` then field assignment
 **S8.** Printf format strings declared outside the call must be `const` — `const msg = "..."` not `msg := "..."` (`go vet` can't analyze vars)
+**S9.** One argument per line when a call or composite literal has 2+ arguments that are themselves calls or struct literals, or wraps, or runs past ~120 columns — trailing comma, closing paren on its own line. `gofmt` does not enforce it. `f(a, newX(1), newY(2))` and `f(a,\n newX(1), newY(2))` both become one argument per line.
 
 ---
 
