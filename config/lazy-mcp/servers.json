@@ -1,5 +1,5 @@
 {
-  "requestTimeout": 30000,
+  "requestTimeout": 600000,
   "servers": [
     {
       "name": "google",
@@ -15,6 +15,11 @@
       "name": "playwright",
       "description": "Headless browser: open a URL, screenshot it, resize, scroll, click. Use when asked to look at a running UI. Launches its own browser, unlike browsermcp which drives an existing one through a Chrome extension.",
       "command": ["npx", "-y", "@playwright/mcp@latest", "--headless", "--isolated"]
+    },
+    {
+      "name": "rea",
+      "description": "Reverse engineering: inspect local binaries, Electron/JavaScript apps, .NET assemblies, Android apps, websites and runtime captures. Returns code, references and evidence.",
+      "command": ["npx", "-y", "rea-agents@latest", "mcp"]
     }
   ]
 }
