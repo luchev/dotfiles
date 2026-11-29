@@ -6,18 +6,6 @@
   "plugin": [
     "@tarquinen/opencode-dcp",
     [
-      "opencode-copy-message",
-      {
-        "editor": "nvim",
-        "keybinds": {
-          "copy-message": "\u003cleader\u003eo",
-          "copy-message.mouse": "\u003cleader\u003em",
-          "copy-message.nvim": "\u003cleader\u003ev",
-          "copy-message.popup": "\u003cleader\u003ep"
-        }
-      }
-    ],
-    [
       "file://{env:HOME}/opencode-session-surf/index.tsx",
       {
         "preset": "ping"
