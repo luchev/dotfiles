@@ -10,4 +10,30 @@
 # via execvp and never sees shell aliases.
 
 export OPENCODE_CONFIG_DIR="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode-personal}"
-exec "$HOME/.opencode/bin/opencode" "$@"
+
+self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+real=""
+for c in "$HOME/.opencode/bin/opencode" /opt/homebrew/bin/opencode /usr/local/bin/opencode; do
+  if [ -x "$c" ] && [ "$c" != "$self" ]; then
+    real="$c"
+    break
+  fi
+done
+
+if [ -z "$real" ]; then
+  IFS=: read -r -a dirs <<< "${PATH:-}"
+  for d in "${dirs[@]}"; do
+    c="$d/opencode"
+    if [ -x "$c" ] && [ "$c" != "$self" ] && [ "$c" != "$HOME/.local/bin/opencode" ]; then
+      real="$c"
+      break
+    fi
+  done
+fi
+
+if [ -z "$real" ]; then
+  echo "opencode binary not found" >&2
+  exit 127
+fi
+
+exec "$real" "$@"
