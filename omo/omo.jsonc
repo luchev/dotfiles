@@ -5,137 +5,137 @@
     "tui": { "sidebar": { "enabled": false } },
     "agents": {
       "build": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "plan": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "sisyphus": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "hephaestus": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "sisyphus-junior": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "OpenCode-Builder": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "prometheus": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "metis": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "momus": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "oracle": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "librarian": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "explore": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "multimodal-looker": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "atlas": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       }
     },
     "categories": {
       "visual-engineering": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "ultrabrain": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "deep": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "artistry": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "quick": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "unspecified-low": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "unspecified-high": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       },
       "writing": {
-        "model": "opencode/deepseek-v4-flash-free",
+        "model": "opencode/deepseek-v4.1-flash-free",
         "fallback_models": [
-          "opencode-go/deepseek-v4-flash"
+          "opencode-go/deepseek-v4.1-flash"
         ]
       }
     }
