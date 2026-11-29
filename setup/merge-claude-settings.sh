@@ -93,4 +93,4 @@ printf '%s' "$current" | jq \
         }]
       }])
 ' > "${SETTINGS}.tmp" && mv "${SETTINGS}.tmp" "$SETTINGS"
-echo "✓ merged personal keys into ${SETTINGS}"
+echo "✓ claude settings merged -> ${SETTINGS}"

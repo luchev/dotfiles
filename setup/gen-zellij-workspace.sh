@@ -6,7 +6,7 @@ LAYOUTS_DIR="${HOME}/.config/zellij/layouts"
 OUTPUT="${HOME}/.zellij-workspace"
 
 if [ ! -d "$LAYOUTS_DIR" ]; then
-    echo "skipped (no layouts dir)"
+    echo "· skip zellij workspace (no layouts dir)"
     exit 0
 fi
 
@@ -16,4 +16,5 @@ ls -1 "$LAYOUTS_DIR"/*.kdl 2>/dev/null \
     | sed 's/^/.config\/zellij\/layouts\//' \
     > "$OUTPUT"
 
-echo "done ($(wc -l < "$OUTPUT") layouts)"
+count=$(wc -l < "$OUTPUT" | tr -d ' ')
+echo "✓ zellij workspace: ${count} layouts -> ${OUTPUT}"

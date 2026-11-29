@@ -9,5 +9,6 @@ set -euo pipefail
 REFRESH="${HOME}/bin/claude-mem-refresh-token.sh"
 
 if [ -x "$REFRESH" ]; then
-    "$REFRESH" || echo "⚠ claude-mem token refresh failed; run ${REFRESH} after re-authenticating" >&2
+    "$REFRESH" || echo "! claude-mem token refresh failed; run ${REFRESH}" >&2
 fi
+

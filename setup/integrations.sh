@@ -5,50 +5,64 @@ set -euo pipefail
 
 DOTFILES="${DOTFILES:-${HOME}/.dotfiles}"
 
+skips=()
+acts=()
+
 # ── Zoxide nushell init ────────────────────────────────────────────────────
 if [ ! -f "${HOME}/.zoxide.nu" ]; then
-    echo "Setting up zoxide nushell integration..."
     zoxide init nushell > "${HOME}/.zoxide.nu"
+    acts+=("zoxide.nu")
 else
-    echo "✓ zoxide.nu already exists"
+    skips+=("zoxide.nu")
 fi
 
 # ── Atuin nushell init ─────────────────────────────────────────────────────
 if [ ! -f "${HOME}/.local/share/atuin/init.nu" ]; then
-    echo "Setting up atuin nushell integration..."
     mkdir -p "${HOME}/.local/share/atuin"
     atuin init --disable-up-arrow nu > "${HOME}/.local/share/atuin/init.nu"
+    acts+=("atuin init.nu")
 else
-    echo "✓ atuin init.nu already exists"
+    skips+=("atuin init.nu")
 fi
 
 # ── Pueue daemon (systemd systems only) ────────────────────────────────────
 if command -v pueued >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1; then
-    echo "Setting up pueue daemon..."
-    systemctl --user enable pueued 2>/dev/null || true
-    systemctl --user start pueued 2>/dev/null || true
+    systemctl --user enable pueued >/dev/null 2>&1 || true
+    systemctl --user start pueued >/dev/null 2>&1 || true
+    acts+=("pueue daemon")
 else
-    echo "  Skipping pueue daemon (systemctl or pueued not available)"
+    skips+=("pueue")
 fi
 
 # ── argc-completions tools ─────────────────────────────────────────────────
 if [ -d "${DOTFILES}/argc-completions" ]; then
-    echo "Downloading argc tools..."
-    (cd "${DOTFILES}/argc-completions" && ./scripts/download-tools.sh --force 2>/dev/null) ||
-        echo "⚠ argc tools download failed (non-fatal)"
+    dl_log="$(mktemp)"
+    if (cd "${DOTFILES}/argc-completions" && ./scripts/download-tools.sh >"$dl_log" 2>&1); then
+        if grep -Eq '^(download |fetch |successfully installed )' "$dl_log"; then
+            echo "→ argc tools download"
+            cat "$dl_log"
+            acts+=("argc tools")
+        fi
+    else
+        echo "! argc tools download failed (non-fatal)"
+        [ -s "$dl_log" ] && cat "$dl_log"
+    fi
+    rm -f "$dl_log"
 else
-    echo "⚠ argc-completions directory not found; skipping tool download"
+    echo "! argc-completions dir missing"
 fi
 
 # ── argc completions for nushell ───────────────────────────────────────────
 ARG_BIN="${DOTFILES}/argc-completions/bin/argc"
 if command -v "${ARG_BIN}" >/dev/null 2>&1; then
-    echo "Generating argc completions for nushell..."
     mkdir -p "${DOTFILES}/argc-completions/tmp"
-    "${ARG_BIN}" --argc-completions nushell > "${DOTFILES}/argc-completions/tmp/argc-completions.nu" 2>/dev/null ||
-        echo "⚠ argc completions generation failed"
+    if "${ARG_BIN}" --argc-completions nushell > "${DOTFILES}/argc-completions/tmp/argc-completions.nu" 2>/dev/null; then
+        acts+=("argc completions")
+    else
+        echo "! argc completions generation failed"
+    fi
 else
-    echo "  Skipping argc completions (argc binary not found)"
+    skips+=("argc completions")
 fi
 
 # ── Local config stubs ─────────────────────────────────────────────────────
@@ -58,4 +72,12 @@ mkdir -p "${HOME}/Library/Application Support/nushell"
 touch "${HOME}/Library/Application Support/nushell/local.nu" \
       "${HOME}/Library/Application Support/nushell/local-env.nu"
 
-echo "✓ Integration setup done"
+if [ "${#skips[@]}" -gt 0 ]; then
+    IFS=', '; echo "· skip: ${skips[*]}"; unset IFS
+fi
+if [ "${#acts[@]}" -gt 0 ]; then
+    IFS=', '; echo "✓ ${acts[*]}"; unset IFS
+else
+    echo "✓ integrations up to date"
+fi
+

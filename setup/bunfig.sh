@@ -11,7 +11,7 @@
 # file so nothing secret is written to disk here.
 set -euo pipefail
 
-[ -n "${NPM_REGISTRY_URL:-}" ] || { echo "skip bunfig (NPM_REGISTRY_URL unset)"; exit 0; }
+[ -n "${NPM_REGISTRY_URL:-}" ] || { echo "· skip bunfig (NPM_REGISTRY_URL unset)"; exit 0; }
 
 cat > "${HOME}/.bunfig.toml" <<EOF
 [install.registry]
@@ -19,4 +19,4 @@ url = "${NPM_REGISTRY_URL}"
 username = "\$NPM_REGISTRY_USER"
 password = "\$NPM_REGISTRY_PASS"
 EOF
-echo "✓ wrote ~/.bunfig.toml (registry ${NPM_REGISTRY_URL})"
+echo "✓ bunfig -> ~/.bunfig.toml (${NPM_REGISTRY_URL})"
