@@ -85,7 +85,8 @@ class LedgerCase(unittest.TestCase):
         self.repo = self.make_repo("repo")
         self.env = {"PATH": f"{self.bin}:{os.path.dirname(sys.executable)}:/usr/bin:/bin", "HOME": self.home,
                     "XDG_STATE_HOME": os.path.join(self.temp, "state"), "XDG_RUNTIME_DIR": self.runtime,
-                    "STUB_DIR": self.stub_dir, "STREAM_PUBLISH": "0", "WORKBOARD_LEGACY_JS": "1", "STREAM_ORCH_PID": str(os.getpid())}
+                    "STUB_DIR": self.stub_dir, "STREAM_PUBLISH": "0", "WORKBOARD_LEGACY_JS": "1", "STREAM_ORCH_PID": str(os.getpid()),
+                    "STREAM_LINT_GATE": "off", "STREAM_THREAD_GATE": "off"}
         self.module = load_module()
 
     def make_repo(self, name):
@@ -291,7 +292,7 @@ class TestLaneDefaults(LedgerCase):
                   "--watcher-pid", "4242", "--assignee", "sam")
         lane = self.lane_of(run_dir, "L1")
         self.assertEqual((lane["ci"], lane["skipped_steps"], lane["watcher_pid"], lane["assignee"]),
-                         ({"state": "red", "failed": 2}, [4, 5], 4242, "sam"))
+                         ({"state": "red", "failed": 2, "threads": None}, [4, 5], 4242, "sam"))
         self.assertEqual(lane["ticket_url"], "https://example.com/browse/PROJ-5")
         self.lane(run_dir, "L1", "--watcher-pid", "-")
         self.assertIsNone(self.lane_of(run_dir, "L1")["watcher_pid"])
@@ -587,7 +588,7 @@ class TestFeed(LedgerCase):
         feed = json.loads(raw)
         self.assertEqual((feed["schema"], sorted(feed)), (1, ["generated_at", "host", "items", "schema"]))
         item = feed["items"][0]
-        self.assertEqual(sorted(item), ["epic", "epic_title", "epic_url", "lanes", "last_activity",
+        self.assertEqual(sorted(item), ["epic", "epic_closed", "epic_title", "epic_url", "lanes", "last_activity",
                                         "orchestrator_alive", "rollup", "run", "state", "ticket", "ticket_links",
                                         "title", "url"])
         self.assertEqual(item["ticket"], "PROJ-1")
@@ -596,8 +597,8 @@ class TestFeed(LedgerCase):
         self.assertEqual(item["rollup"], "Epic PROJ-1-epic · 1 lane: 1 in your review")
         self.assertEqual(sorted(item["lanes"][0]), sorted([
             "id", "ticket", "ticket_url", "ticket_title", "title", "pr", "pr_url", "parent", "follow_up_of", "landed",
-            "landed_at", "step", "step_name", "status", "loop", "loop_from", "skipped_steps", "ci", "approved", "mergeable", "ready_to_land",
-            "assignee", "next", "note", "watcher_alive", "updated_at", "awaiting_user", "pubhead", "reviewed", "stalled", "stalled_since"]))
+            "parent_pr", "stack_position", "stack_size", "blocked_by_pr", "landed_at", "ticket_closed", "ticket_ready_to_close", "epic_ready_to_close", "step", "step_name", "status", "loop", "loop_from", "skipped_steps", "ci", "approved", "mergeable", "ready_to_land", "landing", "landing_since", "landing_source",
+            "assignee", "next", "note", "watcher_alive", "updated_at", "awaiting_user", "pubhead", "reviewed", "human_comments", "comments_open", "comments", "reviews_seen", "lint", "stalled", "stalled_since"]))
         self.assertEqual(item["lanes"][0]["awaiting_user"]["kind"], "review")
 
     def test_retention_window(self):
@@ -819,6 +820,158 @@ class TestGrouping(LedgerCase):
         self.assertEqual((lane["ticket_title"], lane["follow_up_of"]), (None, None))
         self.assertEqual(self.cli("check", run_dir).stdout.strip(), "ok")
 
+    def test_ticket_closed_is_set_by_the_lane_command_and_published(self):
+        run_dir = self.init_run("E3c")
+        self.lane(run_dir, "L1", "--ticket", "PROJ-2", "--step", "3")
+        self.assertIs(self.lane_of(run_dir, "L1")["ticket_closed"], False)
+        feed = lambda: json.loads(self.cli("publish", "--dry-run").stdout)["items"][0]["lanes"][0]
+        self.assertIs(feed()["ticket_closed"], False)
+        self.lane(run_dir, "L1", "--ticket-closed", "yes")
+        self.assertIs(self.lane_of(run_dir, "L1")["ticket_closed"], True)
+        self.assertIs(feed()["ticket_closed"], True)
+        self.assertEqual(self.cli("check", run_dir).stdout.strip(), "ok")
+        self.lane(run_dir, "L1", "--step", "4")
+        self.assertIs(self.lane_of(run_dir, "L1")["ticket_closed"], True)   # another write keeps it
+        self.lane(run_dir, "L1", "--ticket-closed", "no")
+        self.assertIs(feed()["ticket_closed"], False)
+        self.assertNotEqual(self.cli("lane", run_dir, "L1", "--ticket-closed", "maybe", check=False).returncode, 0)
+        status = self.status(run_dir)
+        status["lanes"][0]["ticket_closed"] = "yes"
+        with open(os.path.join(run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        self.assertIn("ticket_closed must be a boolean", self.cli("check", run_dir, check=False).stdout + self.cli("check", run_dir, check=False).stderr)
+
+    def test_ticket_closed_at_says_jira_was_read_and_a_new_lane_has_none(self):
+        run_dir = self.init_run("E3d")
+        self.lane(run_dir, "L1", "--ticket", "PROJ-2", "--step", "3")
+        self.assertIsNone(self.lane_of(run_dir, "L1")["ticket_closed_at"])
+        self.lane(run_dir, "L1", "--ticket-closed", "no")
+        self.assertTrue(parse_time(self.lane_of(run_dir, "L1")["ticket_closed_at"]))
+        self.lane(run_dir, "L1", "--step", "4")
+        self.assertTrue(self.lane_of(run_dir, "L1")["ticket_closed_at"])         # another write keeps it
+        status = self.status(run_dir)
+        status["lanes"][0]["ticket_closed_at"] = 5
+        with open(os.path.join(run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        self.assertIn("ticket_closed_at must be a string or null", self.cli("check", run_dir, check=False).stderr)
+
+    def ready(self, run_dir, lane_id="L1"):
+        lanes = json.loads(self.cli("publish", "--dry-run").stdout)["items"]
+        item = next(entry for entry in lanes if entry["run"] == os.path.basename(run_dir))
+        return next(lane for lane in item["lanes"] if lane["id"] == lane_id)
+
+    def landed_ticket(self, name="T1", ticket="PROJ-2"):
+        """A run whose only lane landed and whose ticket Jira says is open: the Close button is on."""
+        run_dir = self.init_run(name)
+        self.lane(run_dir, "L1", "--ticket", ticket, "--step", "16", "--status", "done", "--landed", "yes", "--ticket-closed", "no")
+        return run_dir
+
+    def test_ticket_ready_to_close_when_every_lane_landed_or_dropped_and_jira_says_open(self):
+        run_dir = self.landed_ticket()
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], True)
+        self.lane(run_dir, "L2", "--ticket", "PROJ-2", "--step", "3", "--status", "skip", "--ticket-closed", "no")
+        for lane_id in ("L1", "L2"):                                      # one landed, one dropped: both lanes of the ticket say so
+            self.assertIs(self.ready(run_dir, lane_id)["ticket_ready_to_close"], True)
+        self.assertIs(self.lane_of(run_dir, "L1")["ticket_closed"], False)
+
+    def test_ticket_ready_to_close_is_off_when_jira_was_never_read_or_says_closed(self):
+        run_dir = self.init_run("T2")
+        self.lane(run_dir, "L1", "--ticket", "PROJ-2", "--step", "16", "--status", "done", "--landed", "yes")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], False)           # unknown is not open
+        self.lane(run_dir, "L1", "--ticket-closed", "no")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], True)
+        self.lane(run_dir, "L1", "--ticket-closed", "yes")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], False)           # already closed
+        self.lane(run_dir, "L1", "--ticket-closed", "no")
+        self.lane(run_dir, "L2", "--ticket", "PROJ-2", "--step", "16", "--status", "done", "--landed", "yes")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], False)           # a second lane Jira was not read for
+
+    def test_ticket_ready_to_close_needs_every_lane_finished_and_one_landed(self):
+        run_dir = self.landed_ticket("T3")
+        self.lane(run_dir, "L2", "--ticket", "PROJ-2", "--step", "6", "--ticket-closed", "no")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], False)           # a lane still working
+        self.lane(run_dir, "L2", "--step", "15", "--status", "wait", "--pubhead", "abc1234", "--landing", "yes")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], False)           # the queue has it, not landed
+        self.lane(run_dir, "L2", "--landing", "no", "--status", "skip")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], True)
+        only_dropped = self.init_run("T3b")
+        self.lane(only_dropped, "L1", "--ticket", "PROJ-3", "--step", "3", "--status", "skip", "--ticket-closed", "no")
+        self.assertIs(self.ready(only_dropped)["ticket_ready_to_close"], False)      # nothing landed
+
+    def test_ticket_ready_to_close_is_per_ticket_across_runs_and_never_for_a_lane_without_a_ticket(self):
+        run_dir = self.landed_ticket("T4")
+        self.lane(run_dir, "L2", "--ticket", "PROJ-9", "--step", "6", "--ticket-closed", "no")
+        self.lane(run_dir, "L3", "--title", "no ticket", "--step", "16", "--status", "done", "--landed", "yes")
+        self.assertEqual([self.ready(run_dir, name)["ticket_ready_to_close"] for name in ("L1", "L2", "L3")], [True, False, False])
+        other = self.init_run("T4b")                                                  # the same ticket, still working, in another run
+        self.lane(other, "X1", "--ticket", "PROJ-2", "--step", "6", "--ticket-closed", "no")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], False)             # the poller reads every run: so does the feed
+        self.assertIs(self.ready(other, "X1")["ticket_ready_to_close"], False)
+        self.lane(other, "X1", "--step", "16", "--status", "done", "--landed", "yes")
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], True)
+        self.assertIs(self.ready(other, "X1")["ticket_ready_to_close"], True)
+
+    def test_epic_closed_is_set_by_meta_validated_and_published(self):
+        run_dir = self.init_run("E9")
+        item = lambda: json.loads(self.cli("publish", "--dry-run").stdout)["items"][0]
+        self.assertIsNone(item()["epic_closed"])                                      # unknown
+        self.cli("meta", run_dir, "--epic-closed", "no")
+        self.assertIs(self.status(run_dir)["epic_closed"], False)
+        self.assertIs(item()["epic_closed"], False)
+        self.cli("meta", run_dir, "--epic", "PROJ-9")
+        self.assertIs(self.status(run_dir)["epic_closed"], False)                     # other meta writes keep it
+        self.cli("meta", run_dir, "--epic-closed", "yes")
+        self.assertIs(item()["epic_closed"], True)
+        self.assertEqual(self.cli("check", run_dir).stdout.strip(), "ok")
+        self.assertNotEqual(self.cli("meta", run_dir, "--epic-closed", "maybe", check=False).returncode, 0)
+        status = self.status(run_dir)
+        status["epic_closed"] = "yes"
+        with open(os.path.join(run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        self.assertIn("epic_closed must be a boolean or null", self.cli("check", run_dir, check=False).stderr)
+
+    def epic_run(self, name, epic="PROJ-9", epic_closed="no", tickets=(("PROJ-2", "yes"),)):
+        run_dir = self.init_run(name)
+        self.cli("meta", run_dir, "--epic", epic, *(["--epic-closed", epic_closed] if epic_closed else []))
+        for index, (ticket, closed) in enumerate(tickets):
+            self.lane(run_dir, f"L{index + 1}", "--ticket", ticket, "--step", "16", "--status", "done", "--landed", "yes",
+                      *(["--ticket-closed", closed] if closed else []))
+        return run_dir
+
+    def test_epic_ready_to_close_when_the_epic_is_open_and_every_ticket_under_it_is_closed(self):
+        run_dir = self.epic_run("EP1", tickets=(("PROJ-2", "yes"), ("PROJ-3", "yes")))
+        self.assertIs(self.ready(run_dir)["epic_ready_to_close"], True)
+        self.assertIs(self.ready(run_dir, "L2")["epic_ready_to_close"], True)
+        self.assertIs(self.ready(run_dir)["ticket_ready_to_close"], False)            # the tickets themselves are closed
+
+    def test_epic_ready_to_close_is_off_while_a_ticket_is_open_unknown_or_the_epic_is_closed_or_unknown(self):
+        open_ticket = self.epic_run("EP2", tickets=(("PROJ-2", "yes"), ("PROJ-3", "no")))
+        self.assertIs(self.ready(open_ticket)["epic_ready_to_close"], False)
+        unknown_ticket = self.epic_run("EP3", tickets=(("PROJ-2", "yes"), ("PROJ-3", None)))
+        self.assertIs(self.ready(unknown_ticket)["epic_ready_to_close"], False)
+        epic_closed = self.epic_run("EP4", epic="PROJ-8", epic_closed="yes")
+        self.assertIs(self.ready(epic_closed)["epic_ready_to_close"], False)
+        epic_unknown = self.epic_run("EP5", epic="PROJ-7", epic_closed=None)
+        self.assertIs(self.ready(epic_unknown)["epic_ready_to_close"], False)
+        no_epic = self.init_run("EP6")
+        self.lane(no_epic, "L1", "--ticket", "PROJ-5", "--step", "16", "--status", "done", "--landed", "yes", "--ticket-closed", "yes")
+        self.assertIs(self.ready(no_epic)["epic_ready_to_close"], False)
+
+    def test_epic_ready_to_close_looks_at_every_run_of_the_epic(self):
+        first = self.epic_run("EP7", tickets=(("PROJ-2", "yes"),))
+        second = self.epic_run("EP8", tickets=(("PROJ-3", "no"),))
+        self.assertIs(self.ready(first)["epic_ready_to_close"], False)                # a ticket of the other run is open
+        self.assertIs(self.ready(second)["epic_ready_to_close"], False)
+        self.lane(second, "L1", "--ticket-closed", "yes")
+        self.assertIs(self.ready(first)["epic_ready_to_close"], True)
+        self.assertIs(self.ready(second)["epic_ready_to_close"], True)
+        self.cli("meta", second, "--epic-closed", "yes")                              # the runs disagree on the epic: not ready
+        self.assertIs(self.ready(first)["epic_ready_to_close"], False)
+        elsewhere = self.epic_run("EP9", epic="PROJ-6", tickets=(("PROJ-4", "no"),))   # another epic's open ticket does not matter
+        self.cli("meta", second, "--epic-closed", "no")
+        self.assertIs(self.ready(first)["epic_ready_to_close"], True)
+        self.assertIs(self.ready(elsewhere)["epic_ready_to_close"], False)
+
     def test_landed_yes_means_step_16_done_with_a_time_and_no_gate(self):
         run_dir = self.init_run("E4")
         self.lane(run_dir, "L1", "--step", "14")
@@ -860,9 +1013,9 @@ class TestGrouping(LedgerCase):
         run_dir = self.init_run("E8")
         self.lane(run_dir, "L1", "--step", "3")
         status = self.status(run_dir)
-        for key in ("epic", "epic_title"):
+        for key in ("epic", "epic_title", "epic_closed"):
             status.pop(key, None)
-        for key in ("ticket_title", "follow_up_of", "landed", "landed_at"):
+        for key in ("ticket_title", "follow_up_of", "landed", "landed_at", "ticket_closed", "ticket_closed_at"):
             status["lanes"][0].pop(key, None)
         with open(os.path.join(run_dir, "status.json"), "w") as handle:
             json.dump(status, handle)
@@ -1077,9 +1230,22 @@ class TestOrchestratorKeep(InboxCase):
     def test_without_keep_the_writer_replaces_the_orchestrator(self):
         env = dict(self.env)
         env.pop("STREAM_ORCH_PID")
+        env["STREAM_AGENT_PROCESSES"] = "no-such-agent"
         subprocess.run([sys.executable, SCRIPT, "lane", self.run_dir, "L1", "--step", "6"], env=env, cwd=self.repo,
                        check=True)
         self.assertEqual(self.status(self.run_dir)["orchestrator"]["pid"], os.getpid())
+
+    def test_the_orchestrator_is_the_agent_process_not_the_short_lived_tool_shell(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stream_ledger_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        here = os.getppid()
+        tree = {here: (500, "zsh"), 500: (400, "node"), 400: (300, "opencode"), 300: (1, "zellij")}
+        module.process_parent_and_name = lambda pid: tree.get(pid)
+        self.assertEqual(module.agent_ancestor(), 400)
+        tree[400] = (300, "bash")
+        self.assertIsNone(module.agent_ancestor())
 
     def test_none_is_not_keep(self):
         self.lane(self.run_dir, "L1", "--step", "6", env={"STREAM_ORCH_PID": "none"})
@@ -1180,6 +1346,18 @@ class TestInbox(InboxCase):
         super().setUp()
         self.run_dir = self.init_run("R1")
         self.lane(self.run_dir, "L1", "--step", "6")
+
+    def test_a_resume_line_is_accepted_for_a_lane_listed_by_pending_and_acked_like_the_rest(self):
+        self.append(self.run_dir, "resume-1-1", "board: resume lane L1 (#1): it has no live owner", "resume", "--lane", "L1")
+        (line,) = self.lines(self.run_dir)
+        self.assertEqual((line["kind"], line["lane"], line["untrusted"]), ("resume", "L1", True))
+        self.assertEqual(self.pending_ids(self.run_dir), ["resume-1-1"])
+        self.inbox("ack", self.run_dir, "resume-1-1")
+        self.assertEqual(self.pending_ids(self.run_dir), [])
+
+    def test_an_unknown_inbox_kind_is_still_refused(self):
+        self.assertNotEqual(self.append(self.run_dir, "x-1", "t", "land", check=False).returncode, 0)
+        self.assertEqual(self.lines(self.run_dir), [])
 
     def test_append_writes_one_untrusted_line_and_leaves_status_alone(self):
         before = self.status(self.run_dir)
@@ -2062,6 +2240,1005 @@ class TestRunStateAndApprovals(InboxCase):
         self.approvals(self.run_dir, "--ack", "A")
         self.lane(self.run_dir, "A", "--note", "x", env={"STREAM_ORCH_PID": "keep"})
         self.assertEqual(self.approval_ids(self.run_dir), [])
+
+
+class TestLanding(InboxCase):
+    """`landing`: the merge queue has the PR (the poller's merge request worked and GitHub shows it queued; the producer decides
+    that and writes --landing yes). The ledger carries it through the feed, and a landing lane is never ready to land again."""
+
+    HEAD = "0123456789abcdef"
+
+    def setUp(self):
+        super().setUp()
+        self.run_dir = self.init_run("R1")
+
+    def ready_lane(self, lane_id="A"):
+        self.lane(self.run_dir, lane_id, "--pr", "501", "--title", "T", "--pr-url", "https://github.com/o/r/pull/501",
+                  "--step", "15", "--status", "wait", "--ci", "green", "--approved", "yes",
+                  "--mergeable", "yes", "--pubhead", self.HEAD, "--reviewed", "yes", "--reviewed-head", self.HEAD)
+
+    def approval_ids(self, *arguments):
+        return [item["lane"] for item in json.loads(self.cli("approvals", *arguments).stdout)]
+
+    def edit_lane(self, lane_id, **fields):
+        status = self.status(self.run_dir)
+        next(lane for lane in status["lanes"] if lane["id"] == lane_id).update(fields)
+        with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+
+    def landing_lane(self, lane_id="A", *extra):
+        self.ready_lane(lane_id)
+        self.lane(self.run_dir, lane_id, "--landing", "yes", "--landing-source", "merge-queue", *extra)
+
+    def test_a_lane_is_not_landing_until_told(self):
+        self.ready_lane()
+        for lane in (self.lane_of(self.run_dir, "A"), self.feed_lane("R1", "A")):
+            self.assertIs(lane["landing"], False)
+        self.assertIsNone(self.feed_lane("R1", "A")["landing_since"])
+        self.assertIsNone(self.feed_lane("R1", "A")["landing_source"])
+        self.assertIs(self.feed_lane("R1", "A")["ready_to_land"], True)
+
+    def test_landing_reaches_the_feed_with_since_and_source(self):
+        self.landing_lane("A", "--landing-since", "2026-11-25T09:36:24Z")
+        lane = self.feed_lane("R1", "A")
+        self.assertIs(lane["landing"], True)
+        self.assertEqual((lane["landing_since"], lane["landing_source"]), ("2026-11-25T09:36:24Z", "merge-queue"))
+        self.assertEqual(self.cli("check", self.run_dir).stdout.strip(), "ok")
+
+    def test_since_defaults_to_now_and_is_kept_by_a_later_confirmation(self):
+        self.landing_lane()
+        first = self.lane_of(self.run_dir, "A")["landing_since"]
+        self.assertRegex(first, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.edit_lane("A", landing_since="2026-11-25T09:00:00Z", landing_seen="2026-11-25T09:00:00Z")
+        self.lane(self.run_dir, "A", "--landing", "yes")
+        lane = self.lane_of(self.run_dir, "A")
+        self.assertEqual((lane["landing_since"], lane["landing_source"]), ("2026-11-25T09:00:00Z", "merge-queue"))
+        self.assertNotEqual(lane["landing_seen"], "2026-11-25T09:00:00Z")   # the confirmation clock moved
+
+    def test_a_landing_lane_is_not_ready_to_land_and_the_approvals_watcher_stays_quiet(self):
+        self.ready_lane()
+        self.assertEqual(self.approval_ids(self.run_dir), ["A"])
+        self.lane(self.run_dir, "A", "--landing", "yes")
+        self.assertIs(self.feed_lane("R1", "A")["ready_to_land"], False)
+        self.assertIs(self.lane_of(self.run_dir, "A")["ready_to_land"], False)
+        self.assertEqual(self.approval_ids(self.run_dir), [])
+        self.assertEqual(self.approval_ids("--all"), [])
+        self.assertIs(self.feed_lane("R1", "A")["approved"], True)   # still approved, still on the board
+
+    def test_a_landing_lane_stays_in_the_feed_and_says_landing_not_land_it(self):
+        self.ready_lane()
+        self.assertEqual(self.lane_of(self.run_dir, "A")["next"], "/stream land 501")
+        self.lane(self.run_dir, "A", "--landing", "yes")
+        self.assertEqual(self.feed_lane("R1", "A")["next"], "landing")
+        self.assertEqual([item["id"] for item in next(i for i in self.feed()["items"] if i["run"] == "R1")["lanes"]], ["A"])
+        self.lane(self.run_dir, "A", "--landing", "no")
+        self.assertEqual(self.feed_lane("R1", "A")["next"], "/stream land 501")
+
+    def test_a_landing_lane_never_reads_ci_running_whatever_step_the_run_says(self):
+        # autoland: the orchestrator's lane sits at step 11 (CI) while the merge queue already has the PR
+        self.lane(self.run_dir, "A", "--pr", "501", "--title", "T", "--pr-url", "https://github.com/o/r/pull/501",
+                  "--step", "11", "--status", "run", "--ci", "pending", "--approved", "yes", "--pubhead", self.HEAD)
+        self.assertEqual(self.lane_of(self.run_dir, "A")["next"], "CI running")
+        self.lane(self.run_dir, "A", "--landing", "yes", "--landing-source", "merge-queue")
+        lane = self.lane_of(self.run_dir, "A")
+        self.assertEqual((lane["step"], lane["status"], lane["next"]), (11, "run", "landing"))
+        self.lane(self.run_dir, "A", "--landing", "no")
+        self.assertEqual(self.lane_of(self.run_dir, "A")["next"], "CI running")
+
+    def test_landing_no_clears_every_trace(self):
+        self.landing_lane()
+        self.lane(self.run_dir, "A", "--landing", "no")
+        lane = self.lane_of(self.run_dir, "A")
+        self.assertEqual([lane[key] for key in ("landing", "landing_since", "landing_source", "landing_head", "landing_seen")],
+                         [False, None, None, None, None])
+        self.assertIs(self.feed_lane("R1", "A")["ready_to_land"], True)
+
+    def test_the_landed_path_wins_and_clears_landing(self):
+        self.landing_lane()
+        self.lane(self.run_dir, "A", "--landed", "yes")
+        lane = self.lane_of(self.run_dir, "A")
+        self.assertIs(lane["landed"], True)
+        self.assertIs(lane["landing"], False)
+        self.assertIsNone(lane["landing_since"])
+        self.assertIs(self.feed_lane("R1", "A")["landing"], False)
+
+    def test_a_dropped_or_done_lane_is_not_landing(self):
+        self.landing_lane("A")
+        self.lane(self.run_dir, "A", "--status", "skip")
+        self.assertIs(self.lane_of(self.run_dir, "A")["landing"], False)
+        self.landing_lane("B")
+        self.lane(self.run_dir, "B", "--step", "16", "--status", "done")
+        self.assertIs(self.lane_of(self.run_dir, "B")["landing"], False)
+
+    def test_a_new_head_clears_landing(self):
+        self.landing_lane()
+        self.assertEqual(self.lane_of(self.run_dir, "A")["landing_head"], self.HEAD)
+        self.lane(self.run_dir, "A", "--pubhead", self.HEAD[:8])     # a short form of the same head
+        self.assertIs(self.lane_of(self.run_dir, "A")["landing"], True)
+        self.lane(self.run_dir, "A", "--pubhead", "ffffffffffffffff")
+        lane = self.lane_of(self.run_dir, "A")
+        self.assertIs(lane["landing"], False)
+        self.assertIsNone(lane["landing_since"])
+
+    def test_landing_with_a_new_head_in_the_same_call_pins_that_head(self):
+        self.landing_lane()
+        self.lane(self.run_dir, "A", "--pubhead", "eeeeeeeeeeeeeeee", "--landing", "yes")
+        lane = self.lane_of(self.run_dir, "A")
+        self.assertIs(lane["landing"], True)
+        self.assertEqual(lane["landing_head"], "eeeeeeeeeeeeeeee")
+
+    def test_a_lane_with_the_flag_set_by_hand_and_a_bad_type_is_refused_by_check(self):
+        self.landing_lane()
+        self.edit_lane("A", landing="yes")
+        self.assertNotEqual(self.cli("check", self.run_dir, check=False).returncode, 0)
+        self.edit_lane("A", landing=True, landing_since=5)
+        self.assertNotEqual(self.cli("check", self.run_dir, check=False).returncode, 0)
+
+    def test_a_run_written_before_landing_reads_as_not_landing(self):
+        self.ready_lane()
+        status = self.status(self.run_dir)
+        for lane in status["lanes"]:
+            for key in ("landing", "landing_since", "landing_source", "landing_head", "landing_seen"):
+                lane.pop(key, None)
+        with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        self.assertIs(self.feed_lane("R1", "A")["landing"], False)
+        self.assertEqual(self.cli("check", self.run_dir).stdout.strip(), "ok")
+        self.lane(self.run_dir, "A", "--note", "x")
+        self.assertIs(self.lane_of(self.run_dir, "A")["landing"], False)
+
+
+class TestStackFields(InboxCase):
+    """The feed tells the board where a lane sits in its stack (parent_pr, stack_position, stack_size, blocked_by_pr)."""
+
+    def stack(self):
+        run_dir = self.init_run("R1")
+        parent = None
+        for lane_id, pr in (("a", 10), ("b", 11), ("c", 12)):
+            arguments = ["--pr", str(pr), "--step", "11"] + (["--parent", parent] if parent else [])
+            self.lane(run_dir, lane_id, *arguments)
+            parent = lane_id
+        return run_dir
+
+    def fields(self, lane_id):
+        lane = self.feed_lane("R1", lane_id)
+        return (lane["parent_pr"], lane["stack_position"], lane["stack_size"], lane["blocked_by_pr"])
+
+    def test_every_lane_of_a_chain_knows_its_place(self):
+        self.stack()
+        self.assertEqual(self.fields("a"), (None, 1, 3, None))
+        self.assertEqual(self.fields("b"), (10, 2, 3, 10))
+        self.assertEqual(self.fields("c"), (11, 3, 3, 11))
+
+    def test_a_lane_without_stack_is_one_of_one(self):
+        run_dir = self.init_run("R1")
+        self.lane(run_dir, "solo", "--pr", "5", "--step", "11")
+        self.assertEqual(self.fields("solo"), (None, 1, 1, None))
+
+    def test_blocked_by_is_the_nearest_ancestor_that_has_not_landed(self):
+        run_dir = self.stack()
+        self.lane(run_dir, "b", "--landed", "yes")
+        self.assertEqual(self.fields("c"), (11, 2, 2, 10))
+        self.lane(run_dir, "a", "--landed", "yes")
+        self.assertEqual(self.fields("c"), (11, 1, 1, None))
+
+    def test_landed_ancestors_do_not_count_in_the_position_or_the_size(self):
+        run_dir = self.stack()
+        self.lane(run_dir, "a", "--landed", "yes")
+        self.assertEqual(self.fields("b"), (10, 1, 2, None))
+        self.assertEqual(self.fields("c"), (11, 2, 2, 11))
+
+    def test_a_branching_stack_counts_the_longest_chain(self):
+        run_dir = self.stack()
+        self.lane(run_dir, "d", "--pr", "13", "--step", "11", "--parent", "a")
+        self.assertEqual(self.fields("a"), (None, 1, 3, None))
+        self.assertEqual(self.fields("d"), (10, 2, 2, 10))
+
+    def test_a_parent_without_a_pr_has_no_parent_pr(self):
+        run_dir = self.init_run("R1")
+        self.lane(run_dir, "a", "--step", "5")
+        self.lane(run_dir, "b", "--pr", "6", "--step", "11", "--parent", "a")
+        self.assertEqual(self.fields("b"), (None, 2, 2, None))
+
+
+FETCH_STUB = """#!/usr/bin/env python3
+import json, os, sys
+if os.path.exists(os.environ["FETCH_DIR"] + "/fail"):
+    sys.exit(1)
+if os.path.exists(os.environ["FETCH_DIR"] + "/ack-during"):    # an ack lands between the look and the write
+    import subprocess
+    subprocess.run([sys.executable, os.environ["LEDGER"], "comments", os.environ["RUN_DIR"], "--ack", "A", "issue:2"], check=True, stdout=subprocess.DEVNULL)
+with open(os.environ["FETCH_DIR"] + "/cwd", "a") as handle:
+    handle.write(os.getcwd() + " " + sys.argv[-1] + "\\n")
+print(open(os.environ["FETCH_DIR"] + "/data.json").read())
+"""
+
+
+HEAD_NOW = "c0ffee" * 6 + "ab"
+
+
+class TestComments(InboxCase):
+    """`comments`: human review comments on a PR that waits at step 14/15, once each, until acknowledged."""
+
+    URL = "https://github.com/acme/widgets/pull/501"
+
+    def setUp(self):
+        super().setUp()
+        self.run_dir = self.init_run("R1")
+        self.fetch_dir = os.path.join(self.temp, "fetch")
+        os.makedirs(self.fetch_dir)
+        stub = os.path.join(self.fetch_dir, "fetch-stub")
+        with open(stub, "w") as handle:
+            handle.write(FETCH_STUB)
+        os.chmod(stub, 0o755)
+        self.env["STREAM_COMMENTS_FETCH"] = stub
+        self.env["FETCH_DIR"] = self.fetch_dir
+        self.waiting_lane("A")
+        self.set_comments()
+
+    def waiting_lane(self, lane_id, step="15", pr="501"):
+        self.lane(self.run_dir, lane_id, "--ticket", "PROJ-7", "--pr", pr, "--pr-url", self.URL.replace("501", pr),
+                  "--step", step, "--status", "wait", "--title", "t")
+
+    def inline(self, number, author="semyon", body="please fold these tests", thread="T1", reply=False, resolved=False,
+               outdated=False, last=None, path="a/b_test.go", line=12):
+        return {"id": f"inline:{number}", "kind": "inline", "author": author, "body": body, "path": path, "line": line,
+                "created_at": f"2026-11-24T10:0{number % 10}:00Z", "url": f"{self.URL}#discussion_r{number}",
+                "thread": thread, "reply": reply, "resolved": resolved, "outdated": outdated,
+                "thread_last_author": last or author}
+
+    def issue(self, number, author="semyon", body="general remark"):
+        return {"id": f"issue:{number}", "kind": "issue", "author": author, "body": body, "path": None, "line": None,
+                "created_at": "2026-11-24T11:00:00Z", "url": f"{self.URL}#issuecomment-{number}", "thread": None,
+                "reply": False, "resolved": False, "outdated": False, "thread_last_author": None}
+
+    def set_comments(self, *comments, pr_author="luchev", reviews=None, head=None):
+        data = {"pr_author": pr_author, "comments": list(comments)}
+        if reviews is not None:
+            data["reviews"], data["head"] = reviews, head or HEAD_NOW
+        with open(os.path.join(self.fetch_dir, "data.json"), "w") as handle:
+            json.dump(data, handle)
+
+    def review(self, number, author="semyon", state="COMMENTED", commit="head"):
+        return {"id": f"review:{number}", "author": author, "state": state, "commit": HEAD_NOW if commit == "head" else commit,
+                "created_at": "2026-11-24T09:00:00Z", "url": f"{self.URL}#pullrequestreview-{number}"}
+
+    def comments(self, *arguments, check=True, env=None):
+        return self.cli("comments", *arguments, check=check, env=env)
+
+    def woken(self, *arguments, env=None):
+        result = self.comments(self.run_dir, *arguments, env=env)
+        return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+
+    def ids(self, *arguments, env=None):
+        return [item["id"] for item in self.woken(*arguments, env=env)]
+
+    def raw_status(self):
+        with open(os.path.join(self.run_dir, "status.json"), "rb") as handle:
+            return handle.read()
+
+    def events_text(self):
+        with open(os.path.join(self.run_dir, "events.log")) as handle:
+            return handle.read()
+
+    def test_a_new_human_comment_is_one_json_line_with_everything_needed(self):
+        self.set_comments(self.inline(1, body="I assume this was a typo?", path="src/x.go", line=284))
+        (item,) = self.woken()
+        self.assertEqual((item["run"], item["lane"], item["ticket"], item["pr"], item["pr_url"]),
+                         ("R1", "A", "PROJ-7", 501, self.URL))
+        self.assertEqual((item["id"], item["author"], item["thread"], item["reply"]), ("inline:1", "semyon", "T1", False))
+        self.assertEqual((item["path"], item["line"], item["location"]), ("src/x.go", 284, "src/x.go:284"))
+        self.assertEqual((item["body"], item["created_at"]), ("I assume this was a typo?", "2026-11-24T10:01:00Z"))
+        self.assertEqual(item["run_dir"], self.run_dir)
+        self.assertTrue(item["untrusted"])
+
+    def test_one_line_per_comment_replies_are_marked(self):
+        self.set_comments(self.inline(1), self.inline(2, author="emil", reply=True, last="emil"), self.issue(3))
+        items = self.woken()
+        self.assertEqual(sorted(item["id"] for item in items), ["inline:1", "inline:2", "issue:3"])
+        self.assertEqual({item["id"]: item["reply"] for item in items}, {"inline:1": False, "inline:2": True, "issue:3": False})
+        self.assertIsNone(next(item for item in items if item["id"] == "issue:3")["location"])
+
+    def test_bots_are_ignored_by_default_and_by_the_profile_file(self):
+        self.set_comments(self.issue(1, author="github-actions[bot]"), self.issue(2, author="some-bot-x"),
+                          self.issue(3, author="corp-review-tool"), self.issue(4, author="Alice"))
+        self.assertEqual(self.ids(), ["issue:3", "issue:4"])
+        ignore = os.path.join(self.temp, "ignore.txt")
+        with open(ignore, "w") as handle:
+            handle.write("# profile bots\ncorp-review*\n\n")
+        self.assertEqual(self.ids(env={"STREAM_COMMENTS_IGNORE": ignore}), ["issue:4"])
+
+    def test_the_pr_authors_own_comments_are_ignored_in_any_case(self):
+        self.set_comments(self.issue(1, author="LUCHEV"), self.inline(2, author="luchev", reply=True), self.issue(3))
+        self.assertEqual(self.ids(), ["issue:3"])
+
+    def test_resolved_threads_are_ignored_even_when_outdated(self):
+        self.set_comments(self.inline(1, thread="T1", resolved=True), self.inline(2, thread="T2", resolved=True, outdated=True),
+                          self.inline(3, thread="T3"))
+        self.assertEqual(self.ids(), ["inline:3"])
+
+    def test_an_outdated_but_unresolved_thread_wakes_once_flagged_outdated(self):
+        self.set_comments(self.inline(1, thread="T1", outdated=True), self.inline(2, thread="T2"), self.issue(3))
+        flags = {item["id"]: item["outdated"] for item in self.woken()}
+        self.assertEqual(flags, {"inline:1": True, "inline:2": False, "issue:3": False})
+        self.comments(self.run_dir, "--ack", "A", "inline:1")
+        self.assertEqual(sorted(self.ids()), ["inline:2", "issue:3"])
+        self.assertEqual(self.lane_of(self.run_dir, "A")["comments"]["seen"], ["inline:1"])
+
+    def test_an_acked_outdated_thread_wakes_again_after_it_was_resolved_and_reopened(self):
+        self.set_comments(self.inline(1, outdated=True))
+        self.comments(self.run_dir, "--ack", "A", "inline:1")
+        self.set_comments(self.inline(1, outdated=True, resolved=True))
+        self.assertEqual(self.ids(), [])
+        self.set_comments(self.inline(1, outdated=True))
+        self.assertEqual(self.ids(), ["inline:1"])
+
+    def test_only_waiting_lanes_at_14_or_15_with_a_pr_are_watched(self):
+        self.lane(self.run_dir, "B", "--step", "11", "--status", "wait", "--pr", "502", "--pr-url", self.URL.replace("501", "502"))
+        self.lane(self.run_dir, "C", "--step", "15", "--status", "run", "--pr", "503", "--pr-url", self.URL.replace("501", "503"))
+        self.lane(self.run_dir, "D", "--step", "14", "--status", "wait")
+        self.lane(self.run_dir, "E", "--step", "15", "--status", "wait", "--pr", "505", "--pr-url", self.URL.replace("501", "505"),
+                  "--landed", "yes")
+        self.lane(self.run_dir, "F", "--step", "15", "--status", "skip", "--pr", "506", "--pr-url", self.URL.replace("501", "506"))
+        self.waiting_lane("G", step="14", pr="507")
+        self.set_comments(self.issue(1))
+        self.assertEqual(sorted(item["lane"] for item in self.woken()), ["A", "G"])
+
+    def test_the_body_is_cut_to_600_characters(self):
+        self.set_comments(self.issue(1, body="x" * 2000))
+        (item,) = self.woken()
+        self.assertLessEqual(len(item["body"]), 600)
+        self.assertTrue(item["body"].endswith("…"))
+
+    def test_the_fetch_runs_in_the_lanes_worktree_else_the_repo(self):
+        worktree = os.path.join(self.repo, ".worktrees", "a")
+        os.makedirs(worktree)
+        self.lane(self.run_dir, "A", "--worktree", ".worktrees/a")
+        self.set_comments(self.issue(1))
+        self.woken()
+        self.lane(self.run_dir, "A", "--worktree", ".worktrees/gone")
+        self.woken()
+        with open(os.path.join(self.fetch_dir, "cwd")) as handle:
+            lines = handle.read().splitlines()
+        self.assertEqual(lines, [f"{worktree} {self.URL}", f"{self.repo} {self.URL}"])
+
+    def test_a_failed_fetch_is_unknown_not_a_wake_and_writes_nothing(self):
+        self.set_comments(self.issue(1))
+        self.comments(self.run_dir, "--ack", "A", "issue:1")
+        with open(os.path.join(self.fetch_dir, "fail"), "w"):
+            pass
+        before = self.raw_status()
+        self.assertEqual(self.woken(), [])
+        self.assertEqual(self.raw_status(), before)
+        waited = self.comments(self.run_dir, "--wait", "--interval", "0.1", "--max", "0.5", check=False)
+        self.assertEqual((waited.returncode, waited.stdout), (3, ""))
+
+    def test_ack_silences_a_comment_and_is_per_lane(self):
+        self.waiting_lane("B", pr="502")
+        self.set_comments(self.issue(1), self.issue(2))
+        self.comments(self.run_dir, "--ack", "A", "issue:1")
+        self.assertEqual(sorted((i["lane"], i["id"]) for i in self.woken()), [("A", "issue:2"), ("B", "issue:1"), ("B", "issue:2")])
+        self.assertEqual(self.lane_of(self.run_dir, "A")["comments"]["seen"], ["issue:1"])
+        with open(os.path.join(self.run_dir, "events.log")) as handle:
+            self.assertIn("A comments acked: 1", handle.read())
+
+    def test_ack_needs_a_run_and_a_known_lane_and_all_needs_no_run(self):
+        self.assertEqual(self.comments("--all", "--ack", "A", "x", check=False).returncode, 2)
+        self.assertEqual(self.comments(self.run_dir, "--ack", "nope", "x", check=False).returncode, 2)
+        self.assertEqual(self.comments(self.run_dir, "--ack", "A", check=False).returncode, 2)
+        self.assertEqual(self.comments(check=False).returncode, 2)
+        self.assertEqual(self.comments(self.run_dir, "--all", check=False).returncode, 2)
+        self.assertEqual(self.comments(self.run_dir, "--ack", "A", "x", "--dry-run", check=False).returncode, 2)
+
+    def test_dry_run_reports_and_writes_nothing_at_all(self):
+        self.set_comments(self.inline(1), self.issue(2))
+        self.comments(self.run_dir, "--ack", "A", "issue:2")
+        before = self.raw_status()
+        events = self.events_text()
+        self.set_comments(self.inline(1), self.issue(2), self.issue(3), self.inline(9, thread="T9", resolved=True))
+        self.assertEqual(sorted(self.ids("--dry-run")), ["inline:1", "issue:3"])
+        self.assertEqual(self.raw_status(), before)
+        self.assertEqual(self.events_text(), events)
+
+    def test_resolving_a_thread_clears_its_ack_so_a_reopened_thread_wakes_again(self):
+        self.set_comments(self.inline(1))
+        self.comments(self.run_dir, "--ack", "A", "inline:1")
+        self.assertEqual(self.ids(), [])
+        self.set_comments(self.inline(1, resolved=True))
+        self.assertEqual(self.ids(), [])
+        self.assertEqual(self.lane_of(self.run_dir, "A")["comments"]["seen"], [])
+        self.set_comments(self.inline(1))
+        self.assertEqual(self.ids(), ["inline:1"])
+
+    def test_a_scan_that_changes_nothing_does_not_rewrite_the_ledger(self):
+        self.set_comments(self.issue(1))
+        self.woken()
+        before = self.raw_status()
+        time.sleep(1.1)
+        self.woken()
+        self.assertEqual(self.raw_status(), before)
+
+    def test_an_ack_that_lands_while_the_scan_reads_github_is_kept(self):
+        self.set_comments(self.issue(1), self.issue(2))
+        with open(os.path.join(self.fetch_dir, "ack-during"), "w"):
+            pass
+        self.assertEqual(sorted(self.ids(env={"LEDGER": SCRIPT, "RUN_DIR": self.run_dir})), ["issue:1", "issue:2"])
+        os.remove(os.path.join(self.fetch_dir, "ack-during"))
+        self.assertEqual(self.ids(), ["issue:1"])
+
+    def test_an_automatic_scan_never_counts_as_the_lane_working_or_the_orchestrator(self):
+        self.set_comments(self.issue(1))
+        before = self.lane_of(self.run_dir, "A")
+        orchestrator = self.status(self.run_dir)["orchestrator"]
+        self.woken(env={"STREAM_ORCH_PID": "1"})
+        after = self.lane_of(self.run_dir, "A")
+        self.assertEqual((after["updated_at"], after["last_activity"]), (before["updated_at"], before["last_activity"]))
+        self.assertEqual(self.status(self.run_dir)["orchestrator"], orchestrator)
+
+    def test_answered_marks_a_comment_the_author_already_replied_to(self):
+        self.set_comments(self.inline(1, last="luchev"), self.inline(2, thread="T2"))
+        items = {item["id"]: item for item in self.woken()}
+        self.assertEqual({key: item["answered"] for key, item in items.items()}, {"inline:1": True, "inline:2": False})
+
+    # -- the feed
+    def human_comments(self):
+        return self.feed_lane("R1", "A")["human_comments"]
+
+    def test_the_feed_counts_unacknowledged_comments_and_unanswered_open_threads(self):
+        self.assertEqual(self.human_comments(), 0)
+        self.set_comments(self.inline(1), self.issue(2), self.inline(3, thread="T3", last="luchev"))
+        self.woken()
+        self.assertEqual(self.human_comments(), 3 - 1)    # the thread the author answered is not unanswered; the issue is unseen
+        self.comments(self.run_dir, "--ack", "A", "issue:2", "inline:1", "inline:3")
+        self.assertEqual(self.human_comments(), 1)         # inline:1 is acked but its thread is still unanswered
+        self.set_comments(self.inline(1, last="luchev"), self.issue(2), self.inline(3, thread="T3", last="luchev"))
+        self.woken()
+        self.assertEqual(self.human_comments(), 0)
+
+    def test_the_feed_counts_an_unanswered_outdated_thread(self):
+        self.set_comments(self.inline(1, outdated=True))
+        self.woken()
+        self.assertEqual(self.human_comments(), 1)
+
+    def test_the_feed_drops_resolved_threads_and_landed_lanes(self):
+        self.set_comments(self.inline(1))
+        self.woken()
+        self.assertEqual(self.human_comments(), 1)
+        self.set_comments(self.inline(1, resolved=True))
+        self.woken()
+        self.assertEqual(self.human_comments(), 0)
+        self.set_comments(self.inline(1))
+        self.woken()
+        status = self.status(self.run_dir)
+        status["lanes"][0]["landed"] = True
+        with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        self.assertEqual(self.human_comments(), 0)
+
+    def test_check_rejects_a_malformed_comments_record(self):
+        status = self.status(self.run_dir)
+        status["lanes"][0]["comments"] = {"seen": "x", "unthreaded": [1], "unanswered": None}
+        with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        text = self.cli("check", self.run_dir, check=False).stderr
+        for key in ("seen", "unthreaded", "unanswered"):
+            self.assertIn(f"comments.{key} must be a list of strings", text)
+
+    # -- the per-lane details in the feed
+    def details(self):
+        return self.feed_lane("R1", "A")["comments"]
+
+    def test_the_feed_lists_each_open_comment_with_everything_the_page_needs(self):
+        self.set_comments(self.inline(1, body="I assume this was a typo?", path="src/x.go", line=284), self.issue(2, author="Emil"))
+        self.woken()
+        lane = self.feed_lane("R1", "A")
+        by_id = {entry["id"]: entry for entry in lane["comments"]}
+        self.assertEqual(by_id["inline:1"], {
+            "id": "inline:1", "author": "semyon", "url": f"{self.URL}#discussion_r1", "path": "src/x.go", "line": 284,
+            "snippet": "I assume this was a typo?", "created_at": "2026-11-24T10:01:00Z", "kind": "inline", "answered": False,
+            "outdated": False, "resolved": False, "reply_drafted": False})
+        self.assertEqual((by_id["issue:2"]["kind"], by_id["issue:2"]["author"], by_id["issue:2"]["path"], by_id["issue:2"]["line"]),
+                         ("issue", "Emil", None, None))
+        self.assertEqual((lane["comments_open"], lane["human_comments"]), (2, 2))
+
+    def test_the_list_is_newest_first_and_cut_to_twenty(self):
+        self.set_comments(*[dict(self.issue(number), created_at=f"2026-11-24T10:{number:02d}:00Z") for number in range(1, 26)])
+        self.woken()
+        listed = [entry["id"] for entry in self.details()]
+        self.assertEqual(listed, [f"issue:{number}" for number in range(25, 5, -1)])
+        self.assertEqual(self.feed_lane("R1", "A")["comments_open"], 25)
+
+    def test_comments_open_is_the_old_human_comments_count_and_answered_ones_stay_listed(self):
+        self.set_comments(self.inline(1), self.inline(2, thread="T2", last="luchev"), self.issue(3), self.issue(4))
+        self.woken()
+        lane = self.feed_lane("R1", "A")
+        self.assertEqual({entry["id"]: entry["answered"] for entry in lane["comments"]},
+                         {"inline:1": False, "inline:2": True, "issue:3": False, "issue:4": False})
+        self.assertEqual((lane["comments_open"], lane["human_comments"]), (3, 3))
+        self.comments(self.run_dir, "--ack", "A", "issue:3", "inline:1")
+        lane = self.feed_lane("R1", "A")
+        self.assertEqual({entry["id"]: entry["answered"] for entry in lane["comments"]},
+                         {"inline:1": False, "inline:2": True, "issue:3": True, "issue:4": False})
+        self.assertEqual((lane["comments_open"], lane["human_comments"]), (2, 2))
+
+    def test_an_ack_keeps_the_details_and_the_review_count(self):
+        self.set_comments(self.inline(1), reviews=[self.review(9)])
+        self.woken()
+        self.comments(self.run_dir, "--ack", "A", "inline:1")
+        lane = self.feed_lane("R1", "A")
+        self.assertEqual(([entry["id"] for entry in lane["comments"]], lane["reviews_seen"]), (["inline:1"], 1))
+
+    def test_resolved_threads_bots_and_the_author_are_not_listed_and_leave_the_list_when_resolved(self):
+        self.set_comments(self.inline(1, thread="T1", resolved=True), self.issue(2, author="some-bot-x"),
+                          self.issue(3, author="luchev"), self.inline(4, thread="T4"))
+        self.woken()
+        self.assertEqual([entry["id"] for entry in self.details()], ["inline:4"])
+        self.set_comments(self.inline(4, thread="T4", resolved=True))
+        self.woken()
+        self.assertEqual(self.details(), [])
+
+    def test_outdated_is_flagged_and_a_draft_marker_is_shown_until_the_comment_goes(self):
+        self.set_comments(self.inline(1, outdated=True), self.inline(2, thread="T2"))
+        self.woken()
+        self.assertEqual({entry["id"]: (entry["outdated"], entry["reply_drafted"]) for entry in self.details()},
+                         {"inline:1": (True, False), "inline:2": (False, False)})
+        self.comments(self.run_dir, "--drafted", "A", "inline:2", "inline:gone")
+        self.assertEqual({entry["id"]: entry["reply_drafted"] for entry in self.details()}, {"inline:1": False, "inline:2": True})
+        self.assertEqual(self.lane_of(self.run_dir, "A")["comments"]["unanswered"], ["inline:1", "inline:2"])   # the look's lists survive
+        self.set_comments(self.inline(1, outdated=True), self.inline(2, thread="T2", resolved=True))
+        self.woken()
+        self.assertNotIn("drafted", self.lane_of(self.run_dir, "A")["comments"])
+        self.set_comments(self.inline(1, outdated=True), self.inline(2, thread="T2"))
+        self.woken()
+        self.assertEqual({entry["id"]: entry["reply_drafted"] for entry in self.details()}, {"inline:1": False, "inline:2": False})
+
+    def test_a_draft_marker_survives_a_look_that_finds_something_new(self):
+        self.set_comments(self.inline(1))
+        self.woken()
+        self.comments(self.run_dir, "--drafted", "A", "inline:1")
+        self.set_comments(self.inline(1), self.issue(2))
+        self.woken()
+        self.assertEqual({entry["id"]: entry["reply_drafted"] for entry in self.details()}, {"inline:1": True, "issue:2": False})
+
+    def test_a_look_that_finds_the_same_things_does_not_rewrite_the_ledger_and_a_draft_alone_is_not_overwritten_by_it(self):
+        self.set_comments(self.inline(1), reviews=[self.review(9)])
+        self.woken()
+        self.comments(self.run_dir, "--drafted", "A", "inline:1")
+        before = self.raw_status()
+        self.woken()
+        self.assertEqual(self.raw_status(), before)
+
+    def test_drafted_needs_a_lane_an_id_the_run_and_a_write(self):
+        self.assertNotEqual(self.comments(self.run_dir, "--drafted", "A", check=False).returncode, 0)
+        self.assertNotEqual(self.comments(self.run_dir, "--drafted", "NOPE", "x", check=False).returncode, 0)
+        self.assertNotEqual(self.comments(self.run_dir, "--drafted", "A", "x", "--dry-run", check=False).returncode, 0)
+        self.assertNotEqual(self.comments("--all", "--drafted", "A", "x", check=False).returncode, 0)
+
+    def test_the_snippet_is_one_scrubbed_line_of_at_most_140_characters(self):
+        body = ("first line\n\n  second\tline \x07 mail me at who@example.com or see /home/user/secret/file.go "
+                "token ghp_" + "a" * 30 + " " + "tail " * 60)
+        self.set_comments(self.issue(1, body=body))
+        self.woken()
+        (entry,) = self.details()
+        snippet = entry["snippet"]
+        self.assertLessEqual(len(snippet), 140)
+        self.assertTrue(snippet.startswith("first line second line "))
+        self.assertTrue(snippet.endswith("…"))
+        for leaked in ("\n", "\t", "\x07", "who@example.com", "/home/user", "ghp_a", "  "):
+            self.assertNotIn(leaked, snippet)
+        self.assertIn("<email>", snippet)
+        self.assertIn("<path>", snippet)
+
+    def test_a_secret_is_scrubbed_before_the_cut_never_half_cut(self):
+        self.set_comments(self.issue(1, body="x" * 120 + " ghp_" + "b" * 30))
+        self.woken()
+        self.assertNotIn("ghp_", self.details()[0]["snippet"])
+
+    def test_only_an_https_url_reaches_the_feed(self):
+        for url, expected in ((f"{self.URL}#issuecomment-1", True), ("http://github.com/acme/widgets/pull/501#issuecomment-1", False),
+                              ("javascript:alert(1)", False), ("ftp://x/y", False), (None, False)):
+            with self.subTest(url):
+                self.set_comments(dict(self.issue(1), url=url))
+                self.woken()
+                self.assertEqual(self.details()[0]["url"], url if expected else None)
+
+    def test_a_hand_edited_record_cannot_put_markup_or_a_bad_url_in_the_feed(self):
+        self.set_comments(self.issue(1))
+        self.woken()
+        status = self.status(self.run_dir)
+        status["lanes"][0]["comments"]["items"] = [
+            {"id": "issue:1", "kind": "issue", "author": "a" * 500, "url": "javascript:x", "snippet": "<img src=x>\nline  two " + "y" * 400,
+             "created_at": "2026-11-24T11:00:00Z"}, {"id": "bad", "kind": "nope"}, {"kind": "issue"}]
+        with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        (entry,) = self.details()
+        self.assertIsNone(entry["url"])
+        self.assertLessEqual((len(entry["author"]), len(entry["snippet"])), (80, 140))
+        self.assertNotIn("\n", entry["snippet"])
+
+    def test_landed_and_finished_lanes_and_lanes_without_a_look_have_an_empty_list(self):
+        self.assertEqual(self.feed_lane("R1", "A")["comments"], [])
+        self.set_comments(self.inline(1), reviews=[self.review(9)])
+        self.woken()
+        self.assertEqual(len(self.details()), 1)
+        for key, value in (("landed", True), ("status", "done")):
+            status = self.status(self.run_dir)
+            status["lanes"][0][key] = value
+            with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+                json.dump(status, handle)
+            lane = self.feed_lane("R1", "A")
+            self.assertEqual((lane["comments"], lane["comments_open"], lane["reviews_seen"]), ([], 0, 0), key)
+
+    def test_reviews_seen_counts_human_reviews_on_the_current_head_in_the_three_states(self):
+        stale = "deadbeef" * 5
+        self.set_comments(reviews=[
+            self.review(1, state="COMMENTED"), self.review(2, author="emil", state="APPROVED"),
+            self.review(3, author="sem", state="CHANGES_REQUESTED"),
+            self.review(4, state="PENDING"), self.review(5, state="DISMISSED"),
+            self.review(6, author="some-bot-x"), self.review(7, author="review-bot[bot]"),
+            self.review(8, author="LUCHEV"), self.review(9, commit=stale), self.review(10, commit=None)])
+        self.woken()
+        self.assertEqual(self.feed_lane("R1", "A")["reviews_seen"], 3)
+
+    def test_reviews_seen_follows_the_head_and_the_pr_authors_reviews_do_not_count(self):
+        self.set_comments(reviews=[self.review(1)])
+        self.woken()
+        self.assertEqual(self.feed_lane("R1", "A")["reviews_seen"], 1)
+        self.set_comments(reviews=[self.review(1)], head="1" * 40)       # a new head: that review is on the old one
+        self.woken()
+        self.assertEqual(self.feed_lane("R1", "A")["reviews_seen"], 0)
+
+    def test_a_reader_without_reviews_leaves_the_stored_count_and_a_reader_without_a_head_counts_none(self):
+        self.set_comments(reviews=[self.review(1), self.review(2, author="emil")])
+        self.woken()
+        self.set_comments(self.issue(5))
+        self.woken()
+        self.assertEqual(self.feed_lane("R1", "A")["reviews_seen"], 2)
+        with open(os.path.join(self.fetch_dir, "data.json"), "w") as handle:
+            json.dump({"pr_author": "luchev", "comments": [], "reviews": [self.review(1)]}, handle)
+        self.woken()
+        self.assertEqual(self.feed_lane("R1", "A")["reviews_seen"], 0)
+
+    def test_check_rejects_malformed_details(self):
+        status = self.status(self.run_dir)
+        status["lanes"][0]["comments"] = {"items": "x", "reviews_seen": -1, "drafted": [1]}
+        with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        text = self.cli("check", self.run_dir, check=False).stderr
+        for expected in ("comments.items must be a list of objects", "comments.reviews_seen must be a non-negative integer",
+                         "comments.drafted must be a list of strings"):
+            self.assertIn(expected, text)
+
+    def test_a_lane_that_never_had_a_look_has_the_empty_fields(self):
+        self.lane(self.run_dir, "Z", "--step", "6")
+        lane = self.feed_lane("R1", "Z")
+        self.assertEqual((lane["comments"], lane["comments_open"], lane["human_comments"], lane["reviews_seen"]), ([], 0, 0, 0))
+
+    # -- waiting
+    def test_wait_wakes_when_a_comment_appears_and_times_out_otherwise(self):
+        waiter = subprocess.Popen([sys.executable, SCRIPT, "comments", "--all", "--wait", "--interval", "0.1", "--max", "30"],
+                                  env=self.env, cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(waiter.kill)
+        self.addCleanup(waiter.wait)
+        time.sleep(0.6)
+        self.assertIsNone(waiter.poll())
+        self.set_comments(self.issue(1, body="late"))
+        out, _ = waiter.communicate(timeout=20)
+        self.assertEqual(waiter.returncode, 0)
+        self.assertEqual([json.loads(line)["body"] for line in out.splitlines()], ["late"])
+        self.set_comments()
+        result = self.comments("--all", "--wait", "--interval", "0.1", "--max", "0.4", check=False)
+        self.assertEqual((result.returncode, result.stdout), (3, ""))
+
+
+class TestThreadGate(InboxCase):
+    """A lane enters step 13 or 14 only with 0 unresolved review threads recorded (`--open-threads`) since its last push;
+    a lane with open threads stays at step 12, also while one waits on your decision (`--awaiting decide`)."""
+
+    def setUp(self):
+        super().setUp()
+        self.env.pop("STREAM_THREAD_GATE")
+        self.run_dir = self.init_run("R1")
+        self.lane(self.run_dir, "A", "--step", "12", "--status", "run", "--pubhead", "aaaa1111",
+                  env={"STREAM_THREAD_GATE": "off"})
+
+    def raw(self):
+        with open(os.path.join(self.run_dir, "status.json"), "rb") as handle:
+            return handle.read()
+
+    def refused(self, *arguments, reason=None):
+        before = self.raw()
+        result = self.cli("lane", self.run_dir, "A", *arguments, check=False)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("refused", result.stderr)
+        if reason:
+            self.assertIn(reason, result.stderr)
+        self.assertEqual(self.raw(), before)
+
+    def accepted(self, *arguments):
+        result = self.cli("lane", self.run_dir, "A", *arguments, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_entering_13_with_unknown_threads_is_refused(self):
+        self.refused("--step", "13", "--status", "wait", "--ci", "green", reason="--open-threads")
+
+    def test_entering_13_with_open_threads_is_refused_and_points_at_step_12(self):
+        self.refused("--step", "13", "--status", "wait", "--ci", "green", "--open-threads", "1", reason="step 12")
+
+    def test_entering_13_with_zero_threads_records_them(self):
+        self.accepted("--step", "13", "--status", "wait", "--ci", "green", "--open-threads", "0")
+        self.assertEqual(self.lane_of(self.run_dir, "A")["ci"]["threads"], 0)
+
+    def test_entering_14_after_a_recorded_zero_needs_no_recount(self):
+        self.accepted("--step", "13", "--status", "wait", "--ci", "green", "--open-threads", "0")
+        self.accepted("--step", "14", "--status", "wait", "--awaiting", "review")
+
+    def test_a_new_push_forgets_the_count(self):
+        self.accepted("--step", "13", "--status", "wait", "--ci", "green", "--open-threads", "0")
+        self.accepted("--step", "11", "--status", "wait", "--pubhead", "bbbb2222")
+        self.assertIsNone(self.lane_of(self.run_dir, "A")["ci"]["threads"])
+        self.refused("--step", "14", "--status", "wait", reason="--open-threads")
+
+    def test_parking_on_a_decision_at_step_12_is_allowed_with_open_threads(self):
+        self.accepted("--step", "12", "--status", "wait", "--awaiting", "decide", "--open-threads", "1")
+
+    def test_feed_carries_the_thread_count(self):
+        self.accepted("--open-threads", "2")
+        self.assertEqual(self.feed_lane("R1", "A")["ci"]["threads"], 2)
+
+    def test_threads_at_step_14_do_not_block_other_updates(self):
+        self.accepted("--step", "13", "--status", "wait", "--ci", "green", "--open-threads", "0")
+        self.accepted("--step", "14", "--status", "wait")
+        self.accepted("--open-threads", "2", "--note", "your comments arrived")
+
+
+class TestLintGate(InboxCase):
+    """A lane leaves step 7 (or gets a pubhead or a PR) only with `lint: 0 violations at <sha>` in <lane>/verify.md for its
+    current head, or an explicit waiver; lanes already past step 7 are not held to it until they loop back."""
+
+    HEAD = "0123456789abcdef0123456789abcdef01234567"
+
+    def setUp(self):
+        super().setUp()
+        self.env.pop("STREAM_LINT_GATE")
+        self.run_dir = self.init_run("R1")
+
+    def at_step(self, step, *extra, lane_id="A", head=None, env=None):
+        """Put a lane at a step the way the orchestrator would, gate off (it is the setup, not the thing under test)."""
+        arguments = ["--step", str(step), "--status", "run", *extra]
+        if head:
+            arguments += ["--head", head]
+        return self.lane(self.run_dir, lane_id, *arguments, env=dict({"STREAM_LINT_GATE": "off"}, **(env or {})))
+
+    def evidence(self, text, lane_id="A"):
+        os.makedirs(os.path.join(self.run_dir, lane_id), exist_ok=True)
+        with open(os.path.join(self.run_dir, lane_id, "verify.md"), "w") as handle:
+            handle.write(text)
+
+    def good(self, head=None, lane_id="A"):
+        self.evidence(f"# verify\nall green\nlint: 0 violations at {head or self.HEAD}\nlint command: lint check-diff main\nlint violations: 0\n", lane_id)
+
+    def attempt(self, *arguments, lane_id="A", env=None):
+        return self.cli("lane", self.run_dir, lane_id, *arguments, check=False, env=env)
+
+    def raw(self):
+        with open(os.path.join(self.run_dir, "status.json"), "rb") as handle:
+            return handle.read()
+
+    def refused(self, *arguments, lane_id="A", reason=None, env=None):
+        before = self.raw()
+        result = self.attempt(*arguments, lane_id=lane_id, env=env)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("refused", result.stderr)
+        if reason:
+            self.assertIn(reason, result.stderr)
+        self.assertEqual(self.raw(), before)
+        return result
+
+    def accepted(self, *arguments, lane_id="A", env=None):
+        result = self.attempt(*arguments, lane_id=lane_id, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def lint_feed(self, lane_id="A"):
+        return self.feed_lane("R1", lane_id)["lint"]
+
+    # -- the gate
+    def test_leaving_step_7_needs_the_evidence_file(self):
+        self.at_step(7, head=self.HEAD)
+        self.refused("--step", "8", reason="verify.md")
+        self.assertEqual(self.lane_of(self.run_dir, "A")["step"], 7)
+
+    def test_matching_evidence_lets_the_lane_go_and_records_it(self):
+        self.at_step(7, head=self.HEAD)
+        self.good()
+        self.accepted("--step", "8")
+        lane = self.lane_of(self.run_dir, "A")
+        self.assertEqual(lane["step"], 8)
+        self.assertEqual((lane["lint"]["head"], lane["lint"]["waiver"]), (self.HEAD, None))
+        self.assertEqual(self.lint_feed(), {"ok": True, "head": self.HEAD[:12], "waiver": None})
+
+    def test_a_missing_line_a_violation_count_or_a_bad_line_is_refused(self):
+        self.at_step(7, head=self.HEAD)
+        for label, text, reason in (("no line", "# verify\nall green\n", "lint: 0 violations at"),
+                                    ("violations", f"lint: 3 violations at {self.HEAD}\n", "3 violations"),
+                                    ("no sha", "lint: 0 violations\n", "lint: 0 violations at"),
+                                    ("short sha", "lint: 0 violations at 012345\n", "lint: 0 violations at"),
+                                    ("prose", f"I ran lint, 0 violations at {self.HEAD}\n", "lint: 0 violations at"),
+                                    ("indented code fence", f"```\nlint: 0 violations at {self.HEAD} (example)\n```\n", "lint: 0 violations at")):
+            with self.subTest(label):
+                self.evidence(text)
+                self.refused("--step", "8", reason=reason)
+
+    def test_the_last_lint_line_wins(self):
+        self.at_step(7, head=self.HEAD)
+        self.evidence(f"lint: 0 violations at {self.HEAD}\nlint: 2 violations at {self.HEAD}\n")
+        self.refused("--step", "8", reason="2 violations")
+        self.evidence(f"lint: 2 violations at {self.HEAD}\nlint: 0 violations at {self.HEAD}\n")
+        self.accepted("--step", "8")
+
+    def test_evidence_for_another_head_is_refused_and_names_both_heads(self):
+        self.at_step(7, head=self.HEAD)
+        self.good(head="fedcba9876543210fedcba9876543210fedcba98")
+        result = self.refused("--step", "8", reason="run `lint check-diff")
+        self.assertIn("fedcba9", result.stderr)
+        self.assertIn(self.HEAD[:7], result.stderr)
+
+    def test_a_new_head_voids_the_evidence(self):
+        self.at_step(7, head=self.HEAD)
+        self.good()
+        self.accepted("--step", "8")
+        self.at_step(6, head="1111111222222233333334444444555555566666")
+        self.refused("--step", "8")
+        self.good(head="1111111")
+        self.accepted("--step", "8")
+
+    def test_a_head_given_in_the_same_call_is_the_one_checked(self):
+        self.at_step(7, head=self.HEAD)
+        self.good()
+        self.refused("--step", "8", "--head", "7777777888888899999990000000aaaaaaabbbb")
+        self.accepted("--step", "8", "--head", self.HEAD)
+
+    def test_sha_prefixes_match_either_way_but_not_shorter_than_seven(self):
+        self.at_step(7, head=self.HEAD[:10])
+        self.good(head=self.HEAD)
+        self.accepted("--step", "8")
+        self.at_step(7, head=self.HEAD)
+        self.good(head=self.HEAD[:7].upper())
+        self.accepted("--step", "9")
+        self.at_step(7, head=self.HEAD[:6])
+        self.good(head=self.HEAD[:6])
+        self.refused("--step", "8")
+
+    def test_a_lane_without_a_known_head_cannot_pass(self):
+        self.at_step(7)
+        self.good()
+        self.refused("--step", "8", reason="head")
+
+    def test_evidence_is_read_from_the_lanes_own_directory(self):
+        self.at_step(7, head=self.HEAD)
+        self.at_step(7, lane_id="B", head=self.HEAD)
+        self.good(lane_id="A")
+        self.refused("--step", "8", lane_id="B")
+        self.good(lane_id="B")
+        self.accepted("--step", "8", lane_id="B")
+
+    def test_the_sha_compare_ignores_case(self):
+        head = "abcdef0123456789abcdef0123456789abcdef01"
+        self.at_step(7, head=head)
+        self.good(head=head[:9].upper())
+        self.accepted("--step", "8")
+
+    def test_a_head_shorter_than_seven_characters_is_not_trusted_even_with_full_evidence(self):
+        self.at_step(7, head=self.HEAD[:6])
+        self.good()
+        self.refused("--step", "8")
+
+    def test_jumping_past_step_7_in_one_call_is_gated_too(self):
+        self.at_step(6, head=self.HEAD)
+        for step in ("8", "9", "10", "15"):
+            self.refused("--step", step)
+
+    def test_a_pubhead_or_a_pr_on_a_lane_still_before_step_8_is_gated(self):
+        self.at_step(7, head=self.HEAD)
+        self.refused("--pubhead", self.HEAD)
+        self.refused("--pr", "501")
+        self.good()
+        self.accepted("--pubhead", self.HEAD, "--pr", "501", "--pr-url", "https://example.com/o/r/pull/501")
+
+    def test_calls_that_do_not_leave_step_7_are_not_gated(self):
+        self.at_step(6, head=self.HEAD)
+        self.accepted("--note", "working", "--head", "2222222333333344444445555555666666677777", "--ci", "pending")
+        self.accepted("--step", "7")
+        self.accepted("--step", "5")
+        self.accepted("--status", "fix")
+
+    # -- migration
+    def test_lanes_already_past_step_7_are_not_held_to_it_retroactively(self):
+        self.at_step(10, "--pr", "501", "--pr-url", "https://example.com/o/r/pull/501", head=self.HEAD)
+        self.accepted("--pubhead", self.HEAD)
+        self.accepted("--pr", "502", "--pr-url", "https://example.com/o/r/pull/502")
+        for step in ("11", "13", "14", "15"):
+            self.accepted("--step", step)
+        self.assertIsNone(self.lane_of(self.run_dir, "A").get("lint"))
+        self.assertIsNone(self.lint_feed()["ok"])
+
+    def test_a_legacy_lane_that_loops_back_is_gated_when_it_moves_forward_again(self):
+        self.at_step(10, head=self.HEAD)
+        self.accepted("--step", "6")
+        self.refused("--step", "8")
+
+    def test_a_lane_that_passed_the_gate_is_held_for_later_pubheads(self):
+        self.at_step(7, head=self.HEAD)
+        self.good()
+        self.accepted("--step", "10")
+        self.accepted("--pubhead", self.HEAD)
+        self.accepted("--head", "3333333444444455555556666666777777788888")
+        self.refused("--pubhead", "3333333444444455555556666666777777788888")
+
+    def test_a_lane_written_before_the_gate_existed_reads_as_not_gated(self):
+        self.at_step(11, head=self.HEAD)
+        status = self.status(self.run_dir)
+        status["lanes"][0].pop("lint", None)
+        with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        self.assertEqual(self.cli("check", self.run_dir).stdout.strip(), "ok")
+        self.assertEqual(self.lint_feed(), {"ok": None, "head": None, "waiver": None})
+
+    # -- who is exempt
+    def test_pollers_and_syncers_that_run_with_keep_are_not_gated(self):
+        self.accepted("--step", "11", "--pr", "501", "--pr-url", "https://example.com/o/r/pull/501", "--pubhead", self.HEAD,
+                      env={"STREAM_ORCH_PID": "keep"})
+        self.assertIsNone(self.lane_of(self.run_dir, "A").get("lint"))
+
+    def test_the_off_switch_disables_the_gate(self):
+        self.accepted("--step", "11", "--pubhead", self.HEAD, env={"STREAM_LINT_GATE": "off"})
+
+    # -- waiver
+    def test_a_waiver_passes_the_gate_and_is_recorded_and_shown(self):
+        self.at_step(7, head=self.HEAD)
+        self.accepted("--step", "8", "--lint-waiver", "docs only: no lintable files")
+        self.assertEqual(self.lint_feed(), {"ok": True, "head": self.HEAD[:12], "waiver": "docs only: no lintable files"})
+        with open(os.path.join(self.run_dir, "events.log")) as handle:
+            self.assertIn("A lint waived: docs only: no lintable files", handle.read())
+
+    def test_a_waiver_is_for_one_head_and_a_new_commit_voids_it(self):
+        self.at_step(7, head=self.HEAD)
+        self.accepted("--step", "8", "--lint-waiver", "docs only: no lintable files")
+        self.at_step(6, head="4444444555555566666667777777888888899999")
+        self.assertFalse(self.lint_feed()["ok"])
+        self.refused("--step", "8")
+        self.accepted("--step", "8", "--lint-waiver", "docs only: still no lintable files")
+
+    def test_a_waiver_needs_a_real_reason_and_can_be_cleared(self):
+        self.at_step(7, head=self.HEAD)
+        for reason in ("", "x", "   "):
+            result = self.attempt("--step", "8", "--lint-waiver", reason)
+            self.assertEqual(result.returncode, 2, reason)
+        self.accepted("--lint-waiver", "docs only: no lintable files")
+        self.accepted("--lint-waiver", "-")
+        self.assertIsNone(self.lane_of(self.run_dir, "A")["lint"]["waiver"])
+        self.refused("--step", "8")
+
+    def test_a_waiver_does_not_hide_a_later_commit_from_the_feed(self):
+        self.at_step(7, head=self.HEAD)
+        self.accepted("--step", "8", "--lint-waiver", "docs only: no lintable files")
+        self.accepted("--head", "5555555666666677777778888888999999900000")
+        self.assertFalse(self.lint_feed()["ok"])
+
+    # -- feed and schema
+    def test_a_lane_before_step_8_shows_not_ok_and_no_head(self):
+        self.at_step(3)
+        self.assertEqual(self.lint_feed(), {"ok": False, "head": None, "waiver": None})
+
+    def test_check_rejects_a_malformed_lint_record(self):
+        self.at_step(7, head=self.HEAD)
+        status = self.status(self.run_dir)
+        status["lanes"][0]["lint"] = {"head": 5, "waiver": ["x"], "at": None}
+        with open(os.path.join(self.run_dir, "status.json"), "w") as handle:
+            json.dump(status, handle)
+        text = self.cli("check", self.run_dir, check=False).stderr
+        self.assertIn("lint.head must be a string or null", text)
+        self.assertIn("lint.waiver must be a string or null", text)
 
 
 if __name__ == "__main__":

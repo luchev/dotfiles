@@ -58,7 +58,7 @@ back to the default.
 
 | sink | behaviour |
 |---|---|
-| `json` | write `~/.config/workdoc/loop/state.json`. Skip every doc read and doc write. `sections.tsv` and `last_tick` are still maintained — they are loop state, not a sink. |
+| `json` | write `~/.config/workdoc/loop/state.json` (local; the board never reads it, nothing is pushed). Skip every doc read and doc write. `sections.tsv` and `last_tick` are still maintained — they are loop state, not a sink. |
 | `doc` | write the doc as described below. No JSON file is written or updated. |
 | `both` | JSON first, then the doc. The default. |
 
@@ -93,6 +93,13 @@ The JSON is the contract other skills depend on, so treat it like one:
 Under `json` the loop still scans and still keys groups — it just lands them in the
 file instead of the doc, so a caller can render them somewhere else. `content_hash` is the
 same value `sections.tsv` carries, so a consumer can skip unchanged items too.
+
+## Reporting to the board
+
+None: `state.json` and the doc are the outputs, and no board feed reads them. The board's `tasks`
+feed is the host's long-running-process producer, unrelated to this loop; a workdoc panel would be
+a new feed (`<producer> | board-push <name>`, contract in the workboard README "Feeds"; see the
+`workboard` skill for commands, exit codes and the no-names, no-absolute-paths rule).
 
 ## Step 1 — arm or confirm the cron job
 

@@ -7,6 +7,8 @@ description: Receive and act on code review feedback — verify each item agains
 
 Review is a technical exchange. Evaluate, then implement. Do not perform agreement.
 
+> Under `/do`: every item is FIXED or DISPROVED; the ask/escalate lines below do not apply — see `## Called by /do`.
+
 ## The Loop
 
 1. **Read** all feedback before reacting.
@@ -129,3 +131,17 @@ the pushback, no re-litigating.
 | Top-level comment summarizing all replies | Reply in each thread |
 | Posting a reply because you were told to "address the review" | Draft it, ask, post only on an explicit yes |
 | Publicly retracting a reply you now think was wrong | A retraction is a post too — report in the terminal and ask |
+
+## Called by /do
+
+Steps 12, 14 and 15 (CI, review-bot, user and human findings). "Do mode" supersedes Step 3's ask-first, the score-50 "ask", "Can't verify … ask", "Escalate to the user" and the ask-before-post default above. Nothing is ever left open, blocked, parked or deferred.
+
+- Inputs: `.do/<run>/<lane>/findings.md` (items with id and source), worktree. Run any pre-fix check the repo profile names for step 12 first.
+- For each item: verify against the code and score it (same rubric). Then exactly one outcome:
+  - FIXED: a commit SHA. Fixes follow `/do` routing (code → step 6, missing test or coverage → step 5, red test first). One commit per finding, never amend or squash.
+  - DISPROVED: evidence — `file:line` or command output. A suggestion that conflicts with a user decision is disproved citing it.
+- Unclear or unverifiable item: investigate (read code, `git log -S`, run it) and take the most defensible reading; the reply states the reading taken.
+- Output: rows in `findings.md`: `id | source | FIXED/DISPROVED | commit-or-evidence | reply-posted y/n`. Add the drafted reply text per row (content rules above; human and bot threads alike). `reply-posted` starts `n`.
+- Never post. `/do post-replies` posts the drafts, one per thread.
+- Exit: every row FIXED or DISPROVED.
+- Return only: status DONE|NEEDS_CONTEXT, commit SHAs, one-line test summary.

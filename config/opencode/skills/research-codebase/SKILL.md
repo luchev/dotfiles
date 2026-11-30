@@ -7,6 +7,8 @@ description: Deep codebase research for tasks or GitHub issues — explore code,
 
 Reads the task description, explores the codebase in parallel, writes RESEARCH.md.
 
+> Under `/do`: output path, no state dir, no pause — see `## Called by /do`.
+
 ## Argument Parsing
 
 `TASK` = task name or GitHub issue number (e.g. `my-feature` or `123`). Required.
@@ -75,3 +77,15 @@ Run /compact then:
 ```
 
 **Stop here.**
+
+## Called by /do
+
+Step 1. Supersedes the state-dir, ask-the-user and stop flow above.
+
+- Input (in the prompt): task text or ticket, worktree path. Do not read `TICKET.md` or ask the user for a description.
+- Output: `.do/<run>/<lane>/research.md`, same headings as R3. No `.claude/` state dir, no `RESEARCH.md`.
+- As-is only: describe what exists, every claim anchored `file:line`. No plan, no recommendations, no design. Open Questions = facts you could not determine.
+- Subagents cannot spawn subagents: skip R2's Explore agents and explore directly with grep/glob/read.
+- Skip R4 (no `/compact`, no `/work` hint). No commits (`.do/` is git-excluded).
+- Exit: `research.md` exists with all five headings.
+- Return only: status DONE|NEEDS_CONTEXT, commit SHAs (none), one-line summary.

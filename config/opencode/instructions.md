@@ -58,9 +58,15 @@
 **Goal-driven. Verify everything.** Define success criteria before starting. For bug fixes: reproduce → isolate → root cause → fix → verify. For features: test case first. A task is not done until behavioral correctness is confirmed with evidence.
 A success banner, exit 0, or an API's own "imported: N" is not evidence — inspect the artifact through the path a real consumer uses. Verify a correlation before presenting it as a finding, and read the implementation before asserting semantics from names, comments, or metadata. Task briefs, API maps, and migration guides are hypotheses: verify every claimed symbol against primary sources (sources, bytecode, docs) before writing code — they rot faster than the interfaces they describe.
 
+**Full names, no abbreviations.** Identifiers, test names, file names and comments in new code spell words out: `transaction` not `txn`, `configuration` not `cfg`, `message` not `msg`. Existing names you did not write stay as they are.
+
 **Security first.** Never expose, log, or commit secrets. Treat anything sent to an external service as published.
 
 **Be efficient.** Grep/glob before reading. Batch independent tool calls. Don't re-read files you just wrote.
+
+**Persist progress outside /tmp.** Research notes, agent outputs, logs, scripts and caches that a later step needs go under the home dir (`~/work-cache/<task>/`), never `/tmp` (`/tmp/opencode` is wiped on restart). Every subagent prompt names that dir. Delete it only when the user confirms the work is done.
+
+**Heavy jobs one at a time.** Builds, test suites and similar CPU-heavy jobs run one at a time across all agents (a `flock` wrapper with `nice`/`ionice`), in the foreground, with bounded `--jobs`/repeat counts. Never dispatch several agents that build or test at once.
 
 **Uncommitted work is the live baseline.** Before implementing, `git status --short` + check target files. If deliverables already exist (earlier session), verify them against the spec instead of rebuilding — fix only deviations.
 

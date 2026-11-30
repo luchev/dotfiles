@@ -97,3 +97,14 @@ the benchmark slower is not an improvement.
 
 - `/verify` — evidence that nothing broke
 - `/publish` — open the PR
+
+## Called by /do
+
+Step 4, only when `plan.md` says `refactor_needed: yes`.
+
+- Inputs: `.do/<run>/<lane>/plan.md` (the refactor to do), worktree path, gate commands from the prompt.
+- Behaviour-preserving only: existing tests pass unmodified (no assertion edits). If one must change, it is not a refactor: return NEEDS_CONTEXT.
+- Work on the lane branch; skip `git checkout -b improve/<what>`. Gate (the prompt's commands) green before and after.
+- Own commit(s), `refactor: <the one thing>`, separate from the failing-test and fix commits. A characterization test, if needed, is its own `test:` commit. Never amend or squash.
+- Exit: gate green, refactor commit exists.
+- Return only: status DONE|NEEDS_CONTEXT, commit SHAs, one-line test summary.

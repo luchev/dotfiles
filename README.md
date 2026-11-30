@@ -61,7 +61,7 @@ Create local overrides that won't be committed:
 
 The OpenCode config here is personal-only: `config/opencode/opencode.jsonc` is
 linked to `~/.config/opencode-personal/`, the config dir `bin/opencode` points
-`OPENCODE_CONFIG_DIR` at. Work/agentcli config lives in `~/.dotfiles-private`.
+`OPENCODE_CONFIG_DIR` at.
 
 `~/.claude/settings.json` is **not** symlinked — an external tool owns most of it,
 so `setup/merge-claude-settings.sh` merges in only the personal keys on each apply.

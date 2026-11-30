@@ -8,15 +8,30 @@ The body must be these sections, in order, and describe the FINAL change:
   ## Summary  ## Intent  ## Changes  [## Test Plan]  [## Revert Plan]  ## Issue Links
 Test Plan and Revert Plan are OMITTED when trivial (`Unit tests only.` / `Revert this PR.`);
 a body that carries them with exactly that text fails. Real content stays. A trailing `<sub>...</sub>` footer is ignored.
+A `## Stack` list written by the PR tooling (`1. #101` / `1. @ #102`, see stack-block.py) is an allowed last block:
+it is set aside before every rule below, so it is not a section and does not count toward any size limit. It must
+be one block, last, with `@` on exactly one entry; a `## Stack` heading over anything else is still an unknown section.
 
 A repo profile may add forbidden patterns: STREAM_PR_BODY_FORBIDDEN=<file>, one `regex => reason` per line
 (`#` comments and blank lines ignored; the regex is case-insensitive).
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import sys
+
+
+def _load_stack_block():
+    spec = importlib.util.spec_from_file_location(
+        "stack_block", os.path.join(os.path.dirname(os.path.abspath(__file__)), "stack-block.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+stack_block = _load_stack_block()
 
 SECTIONS = ["Summary", "Intent", "Changes", "Test Plan", "Revert Plan", "Issue Links"]
 OPTIONAL = {"Test Plan": "Unit tests only.", "Revert Plan": "Revert this PR."}
@@ -70,6 +85,10 @@ def load_extra_forbidden(path: str) -> list[tuple[re.Pattern, str]]:
 
 def check(body: str, extra_forbidden: list[tuple[re.Pattern, str]] = ()) -> list[str]:
     errs: list[str] = []
+    blocks = stack_block.find_blocks(body)
+    if blocks:
+        errs += [f"Stack block {problem}" for problem in stack_block.shape_problems(body)]
+        body = stack_block.strip(body)
     order, sec = split(body)
     expected = [h for h in SECTIONS if h not in OPTIONAL or h in order]
     if order != expected:

@@ -50,7 +50,7 @@ back to the default.
 
 | sink | behaviour |
 |---|---|
-| `json` | write `<state dir>/state.json`. Skip every doc read and doc write. The rolling DM follows the doc, so it is skipped too. |
+| `json` | write `<state dir>/state.json` (local; the board never reads it, nothing is pushed). Skip every doc read and doc write. The rolling DM follows the doc, so it is skipped too. |
 | `doc` | write the doc as described below. No JSON file is written or updated. |
 | `both` | JSON first, then the doc. The default. |
 
@@ -84,6 +84,15 @@ The JSON is the contract other skills depend on, so treat it like one:
 
 `findings[].url` is already pinned at `head_sha`, so a consumer never has to
 reconstruct a link. `verdict` is the only field another skill should branch on.
+
+## Reporting to the board
+
+Feed `reviews`. This loop never pushes it: the host's `reviews` producer reads `tracked.tsv` (and the doc,
+when it can) and runs `<producer> | board-push reviews` on a schedule; `board-tick reviews` refreshes it
+now. Shape: the workboard README "Feeds" (one JSON object; `board-push` stamps `generated_at`, writes no
+local file, refuses secrets and payloads over 1 MiB). Exit: 0 pushed · 1 upload failed · 2 usage/invalid · 3 too big · 4 secret · 5 no sink · 6 auth (run the host's login). A failed producer pushes nothing, so the
+hosted copy only ages. Never push phone numbers, emails, other people's names or absolute paths.
+The producer reads `tracked.tsv`, so keep it current.
 
 ## Cycle
 

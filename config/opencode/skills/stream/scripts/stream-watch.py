@@ -4,9 +4,11 @@
   stream-watch.py inbox     [--root DIR] [--timeout SECONDS]
   stream-watch.py stalled   [--root DIR] [--timeout SECONDS]
   stream-watch.py approvals [--root DIR] [--timeout SECONDS]
+  stream-watch.py comments  [--root DIR] [--timeout SECONDS] [--interval SECONDS] [--dry-run]
 
 Run it as a background shell: its exit wakes the orchestrator. Prints the child's
-output, then `WAKE <kind> rc=<code>`. Exit 0 = event, 3 = timeout.
+output (`comments`: one JSON line per new human review comment), then `WAKE <kind> rc=<code>`.
+Exit 0 = event, 2 = no runs, 3 = timeout. `comments` looks every 120 s by default (the others every 10 s).
 """
 import argparse
 import pathlib
@@ -15,14 +17,19 @@ import sys
 import time
 
 LEDGER = pathlib.Path(__file__).with_name("stream-ledger.py")
+DEFAULT_INTERVAL = 10
+COMMENTS_INTERVAL = 120
 
 
 def run_directories(root):
     return sorted(p.parent for p in pathlib.Path(root).glob(".stream/*/status.json"))
 
 
-def child_command(kind, run_dir, timeout, interval):
+def child_command(kind, run_dir, timeout, interval, dry_run=False):
     base = [sys.executable, str(LEDGER)]
+    if kind == "comments":
+        return base + ["comments", str(run_dir), "--wait", "--interval", str(interval), "--max", str(timeout)] \
+            + (["--dry-run"] if dry_run else [])
     if kind == "inbox":
         return base + ["inbox", "wait", str(run_dir), "--timeout", str(timeout), "--interval", str(interval)]
     if kind == "stalled":
@@ -32,11 +39,14 @@ def child_command(kind, run_dir, timeout, interval):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("kind", choices=["inbox", "stalled", "approvals"])
+    parser.add_argument("kind", choices=["inbox", "stalled", "approvals", "comments"])
     parser.add_argument("--root", default=".")
     parser.add_argument("--timeout", type=int, default=3600)
-    parser.add_argument("--interval", type=int, default=10)
+    parser.add_argument("--interval", type=int)
+    parser.add_argument("--dry-run", action="store_true", help="comments: read only, write nothing to the ledger")
     args = parser.parse_args()
+    if args.interval is None:
+        args.interval = COMMENTS_INTERVAL if args.kind == "comments" else DEFAULT_INTERVAL
 
     directories = run_directories(args.root)
     if not directories:
@@ -45,7 +55,7 @@ def main():
 
     children = [
         subprocess.Popen(
-            child_command(args.kind, directory, args.timeout, args.interval),
+            child_command(args.kind, directory, args.timeout, args.interval, args.dry_run),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

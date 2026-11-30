@@ -31,7 +31,7 @@ loops.
 
 | sink | behaviour |
 |---|---|
-| `json` | refresh the status file only. Send nothing — not even on landing. For a caller that polls the file itself. |
+| `json` | refresh the status file only (local; the board never reads it, nothing is pushed). Send nothing — not even on landing. For a caller that polls the file itself. |
 | `doc` | notify as described below, write no file. |
 | `both` | write the file on every poll, notify by the same rules. The default. |
 
@@ -56,6 +56,13 @@ loops.
 `items` holds exactly one entry — the watched PR — so a caller can concatenate the files
 of several watchers into one list without special-casing. `needs_human` is the field to
 branch on: non-null means this watcher would have pinged.
+
+## Reporting to the board
+
+None of its own: the status file is local, and the board's `prs` feed comes from the host's `prs`
+producer (`<producer> | board-push prs`, `board-tick prs` to refresh now), which asks the code host
+about your open PRs and never reads this file. A watcher that wants a PR on the board needs nothing
+beyond being open. Contract and exit codes: the `workboard` skill; the watcher never calls `board-push`.
 
 ## Step 1: Gather context
 

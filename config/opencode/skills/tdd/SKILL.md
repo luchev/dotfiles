@@ -202,3 +202,24 @@ git commit -m "feat: add user login functionality"
 > Otherwise → NOT TDD
 
 No exceptions without explicit approval.
+
+## Called by /do
+
+Steps 5 and 6. The prompt names `mode: red` or `mode: green`. Supersedes the one-agent red→green flow and the compile-error RED example above.
+
+Both modes: assert concrete arguments and results; `gomock.Any()` only where the input genuinely cannot be asserted. Never `git stash`.
+
+**`mode: red`** (step 5)
+- Inputs: `plan.md` (`tests:`), `research.md`, worktree. Output: the failing test only, plus `.do/<run>/<lane>/red.md` (red SHA, command, failing output, the stated failure reason).
+- No production code beyond compile stubs (signatures returning zero values) so the test compiles.
+- The test must fail on behaviour (assertion on a wrong result), not on compilation. `undefined: X` or a build error is not red.
+- Commit first in the lane: `test: reproduce <ticket> <summary>`.
+- Exit: failing output pasted in `red.md` shows the stated reason.
+
+**`mode: green`** (step 6)
+- Run by a FRESH agent. Inputs: `red.md` (red SHA), `plan.md`, worktree.
+- Minimal production code to pass the red test and the gate. Must not edit test files touched by the red SHA (new test files are allowed). If the test is wrong, return NEEDS_CONTEXT: that is a step-5 re-run, not a test edit.
+- Check before returning: `git diff --name-only <red-sha>..HEAD` must not list those test files; if it does, the step has failed.
+- Exit: red test passes, gate green, red test files unchanged.
+
+Return only: status DONE|NEEDS_CONTEXT, commit SHAs, one-line test summary.

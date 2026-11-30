@@ -11,6 +11,10 @@ description: >
 
 **Description**: Create detailed implementation plan with bite-sized, actionable tasks assuming the implementer has zero context.
 
+> Under `/do`: output path, header lines, no user pick or execution offer — see `## Called by /do
+
+> Size: `plan.md`'s `prs:` list must fit the do PR Size Budget (≤150 prod / ≤400 total lines, one concern, builds alone, red commit with its fix); see `~/.config/opencode/skills/do/SKILL.md`.`.
+
 ## When to Use
 
 Use this command:
@@ -161,3 +165,21 @@ When plan is complete, offer execution options:
    git commit -m "feat: add user authentication function"
    ```
 ```
+
+## Called by /do
+
+Step 2 (and re-runs after a failed plan review). Supersedes `docs/plans/`, the user-pick and execution-options text above.
+
+- Inputs: `.do/<run>/<lane>/research.md`, worktree path, and `plan-review.md` on a re-run (address every item in it).
+- Output: `.do/<run>/<lane>/plan.md`. Its first lines, machine-read by `/do`:
+  ```
+  refactor_needed: yes|no
+  tests: <test file::TestName — the behaviour-level reason it fails before the fix>, ...
+  commits: <ordered: red test commit first, [refactor], then fix; one commit per major change>
+  ```
+  Epics also list `prs:` — one line per PR: title, scope, parent PR/lane.
+- `commits:` governs commit granularity, not the per-task "commit after each test" above. Never plan amend, squash, fixup or force-rewrite of existing commits.
+- Subagents cannot spawn subagents: skip the 2-3 stance subagents. Pick the approach yourself and record the rejected alternative and why in `plan.md`.
+- Never ask the user mid-plan. Scope ambiguity only: write ONE batched list under `## Preflight questions` in `plan.md` and return NEEDS_CONTEXT.
+- Exit: `plan.md` exists with the three header lines and tasks with exact paths and commands.
+- Return only: status DONE|NEEDS_CONTEXT, commit SHAs (none), one-line summary.

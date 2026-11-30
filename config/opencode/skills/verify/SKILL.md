@@ -132,3 +132,14 @@ decisive line, and stop — do not bury it under the categories that passed.
 - `/review` — judgement about the change; this skill is evidence about its state
 - `/publish` — runs the test gate itself before opening a PR
 - `/tdd` — red-green is what makes a regression test count as evidence here
+
+## Called by /do
+
+Step 7.
+
+- Inputs: worktree, the profile's full gate commands (in the prompt). Run the full gate, not a subset; scoped build/test commands in the prompt are the scope.
+- Output: `.do/<run>/<lane>/verify.md`: first line `head: <sha>` (`git rev-parse HEAD`), then one row per command — command, exit code, one-line result. For each failure add its class: `code` | `missing-case` | `plan-wrong`, and the shortest decisive line.
+- Regression-test evidence is `red.md` (red SHA output) plus the fresh green run. Do not revert, stash or re-break code to re-prove it.
+- Exit: every command exit 0. Write `verify.md` either way; status is DONE once it is written, and the one-line summary says PASS or FAIL. `/do` routes failures (code → 6, missing case → 5, plan wrong → 2).
+- Never `git stash`. No fixes in this step.
+- Return only: status DONE|NEEDS_CONTEXT, commit SHAs (none), one-line test summary.

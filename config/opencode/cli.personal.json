@@ -1,0 +1,45 @@
+{
+  "tabs": {
+    "indicators": "status",
+    "layout": "horizontal",
+    "mode": "off",
+    "scope": "cwd"
+  },
+  "session": {
+    "verbosity": "low",
+    "sidebar": "auto",
+    "scrollbar": false,
+    "thinking": "hide",
+    "markdown": "rendered",
+    "image_preview": false,
+    "tps": true,
+    "permissions": "autoaccept"
+  },
+  "diffs": {
+    "view": "auto",
+    "wrap": "word",
+    "single": false
+  },
+  "highlights": true,
+  "terminal": {
+    "copy": "select"
+  },
+  "theme": {
+    "name": "opencode"
+  },
+  "keybinds": {
+    "session.copy": "<leader>C"
+  },
+  "plugins": [
+    {
+      "package": "file://{env:HOME}/opencode-session-surf",
+      "options": {
+        "preset": "ping",
+        "debug": true
+      }
+    },
+    {
+      "package": "file://{env:HOME}/opencode-todo"
+    }
+  ]
+}

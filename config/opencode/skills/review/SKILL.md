@@ -14,6 +14,8 @@ you can defend.
 
 For acting on review feedback you have *received*, use `/review-reply`.
 
+> Under `/do`: no PR checkout, no ask-for-split; output and severities differ — see `## Called by /do`.
+
 ## When to Use
 
 - Reviewing a PR or diff
@@ -159,3 +161,19 @@ nitpick in volume, or list problems without saying what would resolve them.
 - `/review-reply` — receiving and acting on review feedback
 - `/analyze` — deep analysis before a large review
 - `/verify` — evidence gate before claiming the change is done
+
+## Called by /do
+
+Step 8 (AI review). Supersedes Step 2's `gh pr checkout`, the >500-line "ask for a split", and the report layout where they differ.
+
+- Run by a different model family than the coder (the `do-reviewer` agent). The reviewer reads and writes only `.do/**`; it never edits code.
+- Inputs: `plan.md` (intent and invariants stand in for the PR description), `verify.md`, worktree, base ref. Diff: `git diff <base>...HEAD`.
+- Do not re-run the gate: `verify.md` is the test evidence when its `head:` equals HEAD. If it differs, that is a
+  finding for `/do` (step 7 is stale), not a reason to run the suite yourself.
+- Output: `.do/<run>/<lane>/review-<n>.md`, first line `reviewed-head: <sha>`, then findings anchored `file:line`, each Critical (= BLOCKING) or Important (= SUGGESTION). Omit nitpicks and praise. A question that matters is a finding. Over 500 lines: review anyway and say so in the file.
+- When a bug class is found, flag it at every site in the diff (grep the pattern), not just the first.
+- A finding asking for more code (abstraction, validation, retry, more tests) needs a concrete failure scenario, as above.
+- Test-quality findings are Important: `gomock.Any()` on an input that could be asserted, missing negative cases (name the regression the missing case would let through).
+- Re-review (after fixes) is scoped to `git diff <last-reviewed-head>..HEAD`; write `review-<n+1>.md` with the new `reviewed-head`.
+- Exit: `review-<n>.md` written. Step 8 passes when every finding is fixed or disproved (via `/do` loop-back, see `/review-reply`). Logic bug or test quality → step 5; other → step 6.
+- Return only: status DONE|NEEDS_CONTEXT, commit SHAs (none), one-line summary (finding counts).

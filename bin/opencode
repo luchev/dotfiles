@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Personal opencode launcher. Keeps the work/agentcli config out of the way by
+# Personal opencode launcher. Keeps any other opencode config out of the way by
 # pointing OPENCODE_CONFIG_DIR at a personal config dir -- that env var replaces
-# Path.config wholesale, so none of the agentcli-managed opencode.json, plugins or
-# work skills get loaded. Execs the real binary directly (no agentcli write-settings).
-#
-# Work-flavoured opencode still lives at ~/.dotfiles-private/bin/opencode.
+# Path.config wholesale, so none of the other opencode.json, plugins or
+# skills get loaded. Execs the real binary directly.
 #
 # Must be a real executable on PATH: the nvim opencode plugin spawns `opencode`
 # via execvp and never sees shell aliases.

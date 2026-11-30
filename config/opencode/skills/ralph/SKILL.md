@@ -41,8 +41,8 @@ Build/test commands: <exact commands that prove work>
 - [ ] <criterion 2>
 ```
 
-Rules: criteria objective, verification commands explicit, scope tight. Vague
-checklist = infinite loop.
+Rules: each criterion names the command that proves it and must be able to fail today (if nothing could make it
+fail, rewrite it). Scope tight. Vague checklist = infinite loop.
 
 ## Step 2 — launch
 

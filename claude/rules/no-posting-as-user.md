@@ -37,7 +37,7 @@ Reading is always fine. Fixing code is always fine. Resolving a thread when aske
 to resolve is fine. Writing prose that other people will read as the user is not.
 
 **Why this exists:** 2026-09-22 an unrequested reply was posted on a reviewer's PR
-thread. 2026-09-29 it happened again on a review bot thread — twice, including an
+thread. 2026-09-29 it happened again on a review-bot thread — twice, including an
 unrequested retraction — despite the first incident already being recorded. The
 failure mode is treating "deal with this comment" as covering the reply.
 

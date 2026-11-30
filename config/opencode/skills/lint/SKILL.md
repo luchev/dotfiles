@@ -66,6 +66,10 @@ Apply to every file, in any language. Examples are illustrative; use the file's 
 **GC6.** `TODO`/`FIXME`/`XXX` need a tracking ticket — `TODO(PROJ-123): …`.
 **GC7.** Commented-out code carries a one-line marker saying what re-enables it; otherwise delete it.
 
+### Naming
+
+**GN1.** Spell words out in every name, test name, file name and comment of new code: `transaction` not `txn`, `configuration` not `cfg`, `message` not `msg`, `request` not `req`, `response` not `resp`, `count` not `cnt`, `buffer` not `buf`, `temporary` not `tmp`. Flag any identifier whose abbreviation a new reader would have to ask about. Allowed: single-letter names in short scopes, a language's idioms (`ctx`, `err`, `i`, `ok`), and names that already exist (leave those; do not rename code the change does not own).
+
 ### Errors
 
 **GE1.** No silent failure. An error branch must return, wrap, or log. Empty handlers and a bare `continue`/`break` on error swallow the cause.

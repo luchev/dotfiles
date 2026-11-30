@@ -6,7 +6,7 @@ description: One place to see, start and stop every background watch loop and th
 # Overwatch
 
 The supervisor for the background work. It answers "what is actually running right now",
-starts and stops the loops, and keeps their JSON sinks pointed at the board.
+starts and stops the loops, and checks that the board is fed.
 
 It owns no watching logic of its own. Every action is a delegation to the skill that
 owns it — read that skill before driving it, and never inline its steps here.
@@ -32,7 +32,7 @@ Targets: `oncall`, `reviews`, `workdoc`, `board`, `pr <N>`.
 
 `--sink json|doc|both` passes straight through to whichever loops this invocation
 starts, and is ignored by `status` and `stop`. `start --sink json` brings everything up
-feeding the board and writing no docs.
+writing only each loop's local `state.json` and no docs.
 
 **`start` is idempotent.** A target already in `CronList` is skipped with a line saying
 so, never restarted and never an error — so it is safe to type whenever you are unsure
@@ -46,7 +46,7 @@ what is up. There is no `restart` verb: `stop <target>` then `start <target>`.
 | Review queue | `loop-watch-reviews` | `~/.claude/loop-watch-reviews/` | same |
 | Workdoc | `loop-update-workdoc` | `~/.config/workdoc/loop/` | same |
 | A single PR | `loop-watch-pr` | `~/.claude/loop-watch-pr/<owner>__<repo>__<pr>.json` | a live background agent, one per PR |
-| The board | `workboard` | `~/.claude/dashboard/` | `curl 127.0.0.1:8777` **and** 3 crontab lines |
+| The board | `workboard` | hosted feeds (`board-push --list`) | the scheduler's crontab lines **and** a fresh manifest `generated_at` |
 
 ## Status — the one rule that matters
 
@@ -55,7 +55,7 @@ session-local: they die with the Claude session that created them, and nothing o
 restores them, while the state tree keeps whatever the last cycle left. `ls` proves
 history; only `CronList` proves a loop is armed *in this session*.
 
-The board's crontab is the opposite case — it is real crontab state that outlives every
+The board's scheduler is the opposite case — it is real crontab state that outlives every
 session, so it is checked with `crontab -l`, and its absence means something removed it.
 
 Report each row as one of:
@@ -71,8 +71,9 @@ Do not collapse `armed elsewhere` into `running`. Restarting a loop another live
 owns gives two jobs writing one state dir, which corrupts it.
 
 ```sh
-crontab -l | grep dashboard | wc -l                                       # expect 3
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8777/index.html # expect 200
+crontab -l | grep -c workboard                                            # the scheduler lines (2)
+board-push --list                                                         # hosted feeds
+workboard-sink --get data/manifest.json | jq '.generated_at, (.feeds|map_values(.generated_at))'
 for d in ~/.claude/oncall-watch ~/.claude/loop-watch-reviews ~/.config/workdoc/loop; do
   printf '%-34s %s\n' "$d" "$(ls -t "$d" 2>/dev/null | head -1)"
 done
@@ -92,14 +93,8 @@ Bare `start` is `loop-watch-oncall`, `loop-watch-reviews`, `loop-update-workdoc`
 the board, each with the invocation's `--sink` if one was given. PR watches are never
 part of it — they need a number, and they end when the PR lands.
 
-For the board, restoring the cron is the fix; starting the server by hand leaves it
-unsupervised:
-
-```cron
-*/7 * * * * bash -lc '$HOME/.claude/dashboard/collect.sh' >/dev/null 2>&1
-*/3 * * * * $HOME/.claude/dashboard/serve.sh --quiet >/dev/null 2>&1
-@reboot     $HOME/.claude/dashboard/serve.sh --quiet >/dev/null 2>&1
-```
+For the board, restoring the scheduler is the fix (the host overlay's `ensure-cron.sh`;
+`board-tick fast; board-tick slow` refreshes the feeds now); there is no server to start.
 
 Restoring a user crontab overwrites whatever is there. Read `crontab -l` first, add to
 it, never replace it blind.
@@ -112,24 +107,23 @@ which jobs were removed and which state was kept. `--sink` is ignored here.
 
 ## Feeding the board
 
-Each loop's `--sink json` writes a `state.json` the board can render. That is the whole
-integration — no new collector, no copy step inside a loop.
+Loops do not write into the board. A loop's `--sink json` writes its own `state.json`, a
+local file other skills read; the board never reads it. Board feeds are pushed by
+producers — `<producer> | board-push <feed>` (contract: the workboard README "Feeds"; commands
+and exit codes: the `workboard` skill). Who feeds what:
 
-| Loop | Sink file | Board feed |
-|---|---|---|
-| `loop-watch-oncall` | `~/.claude/oncall-watch/state.json` | `data/oncall.json` |
-| `loop-watch-reviews` | `~/.claude/loop-watch-reviews/state.json` | `data/reviews.json` |
-| `loop-update-workdoc` | `~/.config/workdoc/loop/state.json` | `data/tasks.json` |
-| `loop-watch-pr` | `~/.claude/loop-watch-pr/*.json` | folded into `data/prs.json` |
+| Feed | Producer reads |
+|---|---|
+| `oncall` | the doc `loop-watch-oncall` writes |
+| `reviews` | `loop-watch-reviews`' `tracked.tsv` and its doc |
+| `prs`, `jira`, `health`, `tasks`, `oncall-me` | their own producers, not a loop |
+| `streams/<run>` | `stream-ledger.py publish` (the `stream` skill) |
 
-Sink precedence is the loop's own: `--sink` on the invocation beats `sink=` in its
-`README.md`, which beats `both`. When a loop runs under `--sink doc` its `state.json`
-goes stale while the loop is perfectly healthy, so a stale sink is a fact about the
-sink, not about the loop — check `CronList` before calling it dead.
+`loop-watch-pr` and `loop-update-workdoc` feed nothing. Refresh one feed with `board-tick <feed>`.
 
-The board reads `data/*.json` and nothing else. If a feed should come from a sink rather
-than from the board's own collector, that wiring belongs in `collect.sh`, which the
-`workboard` skill owns.
+Under `--sink json` a loop skips its doc, so the `oncall` feed ages while the loop is
+perfectly healthy: a stale feed is a fact about the producer's source, not about the loop —
+check `CronList` before calling it dead. Never push by hand what a producer owns.
 
 ## Rules
 

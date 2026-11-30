@@ -5,44 +5,30 @@
   "theme": "system",
 
   // ── Plugins ───────────────────────────────────────────────────────────────────
-  // OpenCode auto-installs these on first run.
-  // V2-only plugin API: a plugin must default-export { id, setup } (or { id, effect }).
-  // V1 plugins fail to load on v2.x — dropped here until their authors ship V2 builds:
-  //   opencode-pty, opencode-notify, opencode-obsidian, opencode-browser,
-  //   @azumag/opencode-rate-limit-fallback, opencode-copy-message.
-  // Browser automation is still covered by the playwright/browsermcp MCP servers.
+  // OpenCode 2 key is `plugins` (V1 `plugin` is ignored). OpenCode installs these
+  // on first run and caches them, so versions are pinned; bump deliberately.
   // @tarquinen/opencode-dcp:     Dynamic Context Pruning — removes stale/duplicate tool
-  //                              outputs from context in real-time without touching session
-  //                              history. Cuts token usage 50-80% in long sessions.
-  //                              Strategies: deduplication, error-purging, compression.
-  // oh-my-openagent:             Batteries-included harness — multi-model orchestration,
-  //                              parallel background agents, LSP/AST tools.
-  //                              (auto-migrated from oh-my-opencode)
-  //                              Pinned: 5.1.13 (cached) is V1-only; V2 support starts
-  //                              in 5.1.86.
-  // @ramtinj95/opencode-tokenscope: Token usage analysis with per-category
-  //                              breakdowns, visual charts, and subagent cost tracking.
-  //                              Pinned: 2.1.0 is the first V2-native release
-  //                              (exports dist/v2).
-  // opencode-mem:                Local persistent memory — Turso/libSQL vector DB,
-  //                              auto-capture, web UI at http://127.0.0.1:4747.
-  // opencode-session-surf:      Session surfing — browse/search past sessions
-  //                              from the TUI (github.com/luchev/opencode-session-surf).
-  //                              NOTE: TUI-only plugin — declared in tui.json,
-  //                              not in this array. Still pinned to a local
-  //                              checkout because the published package is broken:
-  //                              0.1.3-0.1.7 set exports["./tui"] to ./index.tsx
-  //                              but ship files:["dist"], so index.tsx is absent
-  //                              from the tarball and the import fails. 0.1.2 is
-  //                              the last good release (./tui -> ./dist/index.js)
-  //                              but predates `preset`. the internal mirror also
-  //                              mirrors only <=0.1.3. Move to the registry once a
-  //                              fixed release is published AND mirrored.
-  "plugin": [
-    "@tarquinen/opencode-dcp",
-    "oh-my-openagent@5.1.86",
+  //                              outputs from context. Has a TUI part, so it needs
+  //                              no cli.json entry.
+  // opencode-mem:                Local persistent memory — auto-capture,
+  //                              web UI at http://127.0.0.1:4747.
+  // @ramtinj95/opencode-tokenscope: Token usage analysis (needs >=2.x for V2).
+  // @mohak34/opencode-notifier:  Desktop/sound alerts on completion, error and
+  //                              permission requests. Turn off OpenCode's built-in
+  //                              `attention` alerts in cli.json to avoid doubles.
+  // opencode-browser:            Browser automation via Browser MCP (needs the
+  //                              Browser MCP extension in Chrome).
+  // Removed (do not load on V2): oh-my-openagent (only a toast on V2; full omo is
+  // the separate `omo` binary), opencode-pty, opencode-obsidian,
+  // @azumag/opencode-rate-limit-fallback, opencode-copy-message (built in:
+  // messages.copy / session.copy), opencode-notify (archived).
+  // Session surfing is a TUI plugin: see cli.personal.json.
+  "plugins": [
+    "@tarquinen/opencode-dcp@3.2.1",
+    "opencode-mem@2.42.0",
     "@ramtinj95/opencode-tokenscope@2.1.0",
-    "opencode-mem"
+    "@mohak34/opencode-notifier@1.1.3",
+    "opencode-browser@1.3.0"
   ],
 
   // ── Provider ─────────────────────────────────────────────────────────────────
@@ -97,11 +83,7 @@
       "steps": 100,
       "model": "opencode/deepseek-v4.1-flash-free"
     },
-    "Sisyphus-Junior": { "model": "opencode/deepseek-v4.1-flash-free" },
     "explore": { "model": "opencode/deepseek-v4.1-flash-free" },
-    "librarian": { "model": "opencode/deepseek-v4.1-flash-free" },
-    "multimodal-looker": { "model": "opencode/deepseek-v4.1-flash-free" },
-    "oracle": { "model": "opencode/deepseek-v4.1-flash-free" },
     "title": { "model": "opencode/deepseek-v4.1-flash-free" },
     "summary": { "model": "opencode/deepseek-v4.1-flash-free" }
   },
@@ -112,8 +94,7 @@
 
   // ── Context / compaction ─────────────────────────────────────────────────────
   "compaction": {
-    "auto": true,   // compact automatically when context fills
-    "prune": true   // remove stale tool outputs to save tokens
+    "auto": true   // compact automatically when context fills
   },
 
   // ── Instructions ─────────────────────────────────────────────────────────────

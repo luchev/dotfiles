@@ -355,6 +355,7 @@ Each of these is how a debugging session ends early with the bug still there.
 | Heisenbug (disappears when debugging) | Add minimal logging, check for race conditions |
 | Intermittent failure | Gather more data points, look for patterns |
 | Multiple possible causes | Test hypotheses one at a time |
+| 2 hypothesis rounds failed | Stop. Launch 3 `architect` subagents in parallel, same evidence (verbatim, file:line), one framing each: **obvious-but-missed** (typo, wrong file/process/build edited, stale cache, test runs other code), **system boundary** (dependency, config, env, generated code, network), **broken invariant** (an assumption all your hypotheses share). Each returns 3 ranked causes with the observation that would kill each. Test where they agree first. |
 
 ## Checklist Before Claiming "Can't Find Root Cause"
 
@@ -377,4 +378,4 @@ Each of these is how a debugging session ends early with the bug still there.
 4. **Prevent regression** - Add tests so it never comes back
 5. **Document learnings** - Share what you discovered
 
-Remember: **If you can't find the root cause, you haven't investigated thoroughly enough.**
+Remember: **no root cause usually means incomplete investigation — after two failed rounds, reframe, don't grind.**

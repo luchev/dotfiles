@@ -156,3 +156,16 @@ git -C $DIR rebase --continue
 ```
 
 If another conflict round: repeat CR1–CR3. If `rebase --continue` fails: `git -C $DIR rebase --abort`, record failure.
+
+## Called by /do
+
+Step 9 (sync main and restack children). Rules below apply to every rebase here.
+
+- Inputs: worktree, lane branch, base or parent ref, and for children the old parent SHA (from the ledger). No artifact; the new head SHA is in the return line.
+- Preflight, before any rebase: if `$(git rev-parse --git-path rebase-merge)` (or `rebase-apply`) exists, check no git process is running (`pgrep -x git`; if one runs, wait and re-check). Only then remove `index.lock` and run `git rebase --abort`; if abort reports no rebase in progress but the dir remains, remove that dir.
+- NEVER `git stash` (the stash is shared across worktrees). A dirty tree is committed as a new WIP commit first. Run rebase as `git -c rerere.enabled=false rebase …`.
+- Sync with base: rebase the lane onto `origin/<base>`, resolve conflicts per the procedure above. If a resolution edits logic beyond removing markers, say `semantic` in the return line (`/do` then re-runs from step 7).
+- Restack a child whose parent head changed (only when `git merge-base --is-ancestor <parent-head> <child>` fails): `git rebase --onto <parent> <old-parent-sha> <child>` then `git branch --set-upstream-to=<parent> <child>`. Never use a tool's restack command that replays the parent's commits (it conflicts once the parent was rebased). After a parent lands: `--onto main`.
+- Sibling check for each other open lane: `git merge-tree --write-tree <this> <sibling>`; non-zero exit = conflict, report the files.
+- Exit: lane clean on base/parent, no sibling conflict.
+- Return only: status DONE|NEEDS_CONTEXT, new head SHA, one-line summary.

@@ -15,6 +15,8 @@ allowedTools:
 One long-lived agent watches a PR through CI to landing. It handles infra flakes on its
 own and interrupts the user only for things that need a human.
 
+> Under `/do`: no agent, no pushing; green needs a non-empty pass list — see `## Called by /do`.
+
 ## Argument Parsing
 
 - `1234` — bare number
@@ -138,3 +140,13 @@ fixable problem.
 ## Step 4: Report — ONE LINE, nothing else
 
 Confirm the watcher is running and on which PR. No plan recap.
+
+## Called by /do
+
+Step 11 (CI wait) rulebook. `/do` runs the wait as a background script with no LLM and no pushing; failures are routed by `/do` step 12, not fixed here. Supersedes the spawn-an-agent flow and "fixes what it safely can" above.
+
+- Green needs a NON-EMPTY pass list and no failing or pending check. Empty or unparseable `gh pr checks` output = UNKNOWN: retry, never "nothing pending", never ALL DONE. `Required Approvers` and `Mergeable` do not count for CI, but are reported.
+  Use `~/.config/opencode/skills/do/scripts/ci-state.sh <PR> [--repo O/R]` (run from the worktree; tested by `test-ci-state.sh`). It prints `STATE=GREEN|RED|PENDING|UNKNOWN` with exit 0/1/8/2 and never reports green on empty output.
+- Watchers write `.do/<run>/<lane>/watch.pid` (`echo $$ > …/watch.pid`) and are stopped with `kill $(cat watch.pid)`. Never `pkill -f` or kill by name.
+- On exit write `.do/<run>/<lane>/ci-<n>.md`: failing checks, duration vs a passing run, log excerpt. Exit 0 only when GREEN.
+- Infra (cancelled, runner lost, preempted): re-run the watcher; it does not count as a loop. Anything else is a failure for `/do` to route.

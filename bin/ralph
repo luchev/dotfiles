@@ -92,6 +92,8 @@ $MARKER  (only if EVERY goal criterion above is met AND verified)
 RALPH_BLOCKED: <reason>  (only if truly stuck and a human must decide)
 Any other ending means the loop continues with the next chunk.
 Never claim $MARKER while checklist items remain.
+Never edit the goal or checklist in $PROMPT_FILE. Never delete, skip or weaken a test, check or criterion to make
+it pass; if one is wrong, end with RALPH_BLOCKED: <why>.
 EOF
 
 # Project spend so far, from opencode's own accounting. Cost is the cap

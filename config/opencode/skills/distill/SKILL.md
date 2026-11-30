@@ -130,9 +130,8 @@ the target edits the same bytes — there is no separate apply step.
 
 Follow the **L3 resolution procedure in `learn/SKILL.md`**. One caveat:
 
-- A few surfaces are **cross-symlinks or work-repo symlinks** (e.g.
-  `~/.claude/CLAUDE.md` → opencode `instructions.md`; work skills →
-  `~/.dotfiles-private/`). `readlink` the target and edit the real file it lands on,
+- A few surfaces are **cross-symlinks** (e.g.
+  `~/.claude/CLAUDE.md` → opencode `instructions.md`). `readlink` the target and edit the real file it lands on,
   not the link.
 
 ## D6: Propose, then write

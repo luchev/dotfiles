@@ -8,7 +8,13 @@ permissions:
     resource: "*"
     effect: deny
   - action: edit
+    resource: ".stream/**"
+    effect: allow
+  - action: edit
     resource: "**/.stream/**"
+    effect: allow
+  - action: edit
+    resource: ".do/**"
     effect: allow
   - action: edit
     resource: "**/.do/**"
